@@ -674,7 +674,7 @@ class TestInstanceRegistrationFields(unittest.TestCase):
             self.assertEqual(m0["trial"], "1")
             self.assertEqual(m0["wear_condition"], "not_recorded")
             self.assertFalse(m0["wear_condition_separately_recorded"])
-            self.assertTrue(m0["excluded"])
+            self.assertTrue(mr["excluded"])
             for ex in mr["excluded"]:
                 self.assertIn("recording_id", ex)
                 self.assertIn("wear_condition", ex)
@@ -848,6 +848,22 @@ class TestInstanceSplits(unittest.TestCase):
 
 
 class TestSequenceBaselineAndComponents(unittest.TestCase):
+    def test_component_stack_has_no_legacy_module_imports(self):
+        import sys
+        from domainbed import tactile_sequence_physics as PHYS
+        from domainbed import tactile_sequence_treatments as TRE
+        for name in ("domainbed.tactile_components",
+                     "domainbed.tactile_treatments",
+                     "domainbed.tactile_static_reference"):
+            self.assertNotIn(name, sys.modules)
+        for mod in (SC, PHYS, TRE):
+            with open(mod.__file__, encoding="utf-8") as f:
+                src = f.read()
+            for legacy in ("from domainbed import tactile_components",
+                           "from domainbed import tactile_treatments",
+                           "from domainbed import tactile_static_reference"):
+                self.assertNotIn(legacy, src)
+
     def test_model_forward_duration_and_one_step_training(self):
         class_names = ["a", "b", "c"]
         for T in (512, 1024, 2048):
@@ -1243,6 +1259,20 @@ class TestStrictSplitCacheBinding(_CacheSplitFixtureMixin, unittest.TestCase):
             SS.validate_split_against_cache(self.spec, c_cls)
         self.assertIn("class_name", str(cm.exception))
 
+    def test_registration_meta_mismatch_or_missing_is_rejected(self):
+        c2 = self._clone_cache()
+        del c2.meta["trial"]
+        with self.assertRaises(ValueError) as cm:
+            SS.validate_split_against_cache(self.spec, c2)
+        self.assertIn("trial", str(cm.exception))
+        c3 = self._clone_cache()
+        arr = c3.meta["recording_id"].copy()
+        arr[0] = "tampered_recording"
+        c3.meta["recording_id"] = arr
+        with self.assertRaises(ValueError) as cm:
+            SS.validate_split_against_cache(self.spec, c3)
+        self.assertIn("recording_id", str(cm.exception))
+
     def test_held_out_subject_leakage_and_test_mismatch_rejected(self):
         # Move a held-out subject's test row into train (keeping lists and
         # held identity consistent) -> must be rejected as leakage.
@@ -1518,6 +1548,11 @@ class TestFullSequenceArtifacts(unittest.TestCase):
             self.assertEqual(b["status"], "pending_audit")
             self.assertTrue(b.get("known_limitation"))
             self.assertTrue(SPECS.validate_task_card(card)["valid"])
+            self.assertEqual(card["registration_schema"],
+                             SPECS.REGISTRATION_SCHEMA)
+            self.assertIn("instance_registration", card)
+            self.assertIs(card["model_visible_duration"]["visible"], True)
+            self.assertIs(card["model_visible_time_coords"]["visible"], False)
             card_hash = card["task_card_hash"]
             # verify saved card content hash
             recomputed = SPECS.compute_json_hash({
@@ -1532,26 +1567,70 @@ class TestFullSequenceArtifacts(unittest.TestCase):
                 self.assertEqual(manifest["task_version"],
                                  SPECS.TASK_VERSION)
                 self.assertEqual(manifest["task_card_sha256"], card_hash)
+                self.assertEqual(manifest["registration_schema"],
+                                 SPECS.REGISTRATION_SCHEMA)
+                self.assertIs(manifest["model_visible_duration"]["visible"],
+                              True)
+                self.assertIs(
+                    manifest["model_visible_time_coords"]["visible"], False)
                 inst_json = json.load(open(os.path.join(
                     cdir, f"instances_T{T}.json"), encoding="utf-8"))
                 self.assertEqual(inst_json["task_version"],
                                  SPECS.TASK_VERSION)
+                self.assertEqual(inst_json["registration_schema"],
+                                 SPECS.REGISTRATION_SCHEMA)
+                self.assertIs(
+                    inst_json["model_visible_duration"]["visible"], True)
+                self.assertIs(
+                    inst_json["model_visible_time_coords"]["visible"], False)
                 if inst_json.get("instances"):
-                    self.assertEqual(
-                        inst_json["instances"][0]["task_version"],
-                        SPECS.TASK_VERSION)
+                    inst0 = inst_json["instances"][0]
+                    self.assertEqual(inst0["task_version"],
+                                     SPECS.TASK_VERSION)
+                    for k in SPECS.REQUIRED_INSTANCE_REGISTRATION_FIELDS:
+                        self.assertIn(k, inst0)
+                        self.assertIsNotNone(inst0[k])
+                    self.assertIs(inst0["model_visible_duration"]["visible"],
+                                  True)
+                    self.assertIs(
+                        inst0["model_visible_time_coords"]["visible"], False)
+                # numeric meta arrays carry the same registration fields
+                cache_obj = SD.SequenceCache(cdir)
+                for k in ("recording_id", "wear_condition", "session",
+                          "trial", "split_group", "model_visible_duration",
+                          "model_visible_time_coords"):
+                    self.assertIn(k, cache_obj.meta)
+                    self.assertEqual(len(cache_obj.meta[k]), len(cache_obj))
                 # strict binding must pass on frozen artifacts
                 spec = SS.load_bound_sequence_split(
                     os.path.join(splits_dir, f"{ds}_split.json"),
-                    SD.SequenceCache(cdir), verify=True)
+                    cache_obj, verify=True)
                 self.assertEqual(spec["task_version"], SPECS.TASK_VERSION)
                 self.assertEqual(spec["task_card_sha256"], card_hash)
+                self.assertEqual(spec["registration_schema"],
+                                 SPECS.REGISTRATION_SCHEMA)
+                self.assertIs(spec["model_visible_duration"]["visible"], True)
+                self.assertIs(
+                    spec["model_visible_time_coords"]["visible"], False)
+                for inst in spec["instances"]:
+                    for k in SPECS.REQUIRED_INSTANCE_REGISTRATION_FIELDS:
+                        self.assertIn(k, inst)
             # instances native manifest also matches
             nmanifest = json.load(open(os.path.join(
                 cache_root, "instances", f"{ds}_instances.json"),
                 encoding="utf-8"))
             self.assertEqual(nmanifest["task_version"], SPECS.TASK_VERSION)
             self.assertEqual(nmanifest["task_card_sha256"], card_hash)
+            self.assertEqual(nmanifest["registration_schema"],
+                             SPECS.REGISTRATION_SCHEMA)
+            self.assertIs(nmanifest["model_visible_duration"]["visible"],
+                          True)
+            self.assertIs(
+                nmanifest["model_visible_time_coords"]["visible"], False)
+            for rec in nmanifest["included_records"]:
+                for k in SPECS.REQUIRED_INSTANCE_REGISTRATION_FIELDS:
+                    self.assertIn(k, rec)
+                    self.assertIsNotNone(rec[k])
 
 
 class TestFormalRunArtifacts(unittest.TestCase):
@@ -1565,6 +1644,13 @@ class TestFormalRunArtifacts(unittest.TestCase):
         if not os.path.exists(comp_path):
             self.skipTest("formal baseline outputs not generated yet")
         comp = json.load(open(comp_path, encoding="utf-8"))
+        prov_path = os.path.join(
+            root, "experiments", "full_sequence_har",
+            "registration_upgrade_provenance_20261220.json")
+        prov = json.load(open(prov_path, encoding="utf-8"))
+        self.assertTrue(prov.get("legacy_x_v_arrays_unchanged"))
+        self.assertEqual(prov["to"]["task_card_schema"],
+                         SPECS.TASK_CARD_SCHEMA)
         self.assertTrue(comp["all_expected_folds_complete"])
         self.assertEqual(comp["task_version"], SPECS.TASK_VERSION)
         self.assertEqual(comp["total_folds_expected"],
@@ -1600,8 +1686,24 @@ class TestFormalRunArtifacts(unittest.TestCase):
                 r = json.load(open(os.path.join(
                     fdir, "results.json"), encoding="utf-8"))
                 self.assertEqual(r["task_version"], SPECS.TASK_VERSION)
+                ds_prov = prov["datasets"][ds]
+                self.assertEqual(
+                    ds_prov["task_card_sha256"]["current"],
+                    card["task_card_hash"])
+                # formal results were produced before the metadata-only
+                # registration upgrade and retain legacy hashes; both must
+                # be mapped unambiguously in provenance.
                 self.assertEqual(r["task_card_sha256"],
-                                 card["task_card_hash"])
+                                 ds_prov["task_card_sha256"]["legacy"])
+                self.assertIn(
+                    r["split_hash"],
+                    {ds_prov["split_hash"]["legacy"],
+                     ds_prov["split_hash"]["current"]})
+                self.assertEqual(r["split_hash"],
+                                 ds_prov["split_hash"]["legacy"])
+                self.assertEqual(
+                    r["cache_manifest_sha256"],
+                    ds_prov["cache_manifest_sha256"]["T1024"]["legacy"])
                 self.assertTrue(r["strict_split_cache_binding_validated"])
                 self.assertEqual(int(r["target_T"]), 1024)
                 self.assertFalse(r["outer_test_used_for_model_selection"])

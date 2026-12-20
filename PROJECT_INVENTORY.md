@@ -3,7 +3,7 @@
 # tauch_cali 项目与数据盘点
 
 - 盘点日期：2026-12-06
-- 项目根：`/home/data/fangyuxuan/projects/tauch_cali`
+- 项目根：`<repo>`
 - 方式：只读盘点。目录规模用 `du/find` 统计，文件内容做抽样或全量轻量校验（npz 读键与形状、CSV 表头/行数、mvnx XML 解析、zip 完整性），未解压大文件、未移动/删除任何数据。
 - 机器可读清单：`inventory/`（见文末）。
 - 规模为盘点时快照；`experiments/repro_*`、`UnderPressure/dataset/` 由并行 agent 写入，数字会继续变化。
@@ -261,7 +261,7 @@ tauch_cali/
 |---|---|---|
 | `third_party/` | 把 `MovePort/`、`UnderPressure/` 代码仓移到 `third_party/`，与数据分离 | MATLAB 工具箱默认从当前目录找 `data/`；UnderPressure 默认 `./dataset`；移动会让现有复现脚本失效。建议复现完成后再动 |
 | `docs/` | 把 `1.md`、参考 PDF、历史盘点放入 `docs/`；`README.md` 保留在根 | `1.md` 被对端当讨论记录引用，移动前确认引用路径 |
-| `data/` | **不要**物理搬 `tactile_*`、`smpl_*`、`datasets/*`；用 `TAUC_DATA_ROOT` 或根级软链接统一入口 | 预实验 `probe.py/inventory.py` 硬编码 `ROOT=/home/data/fangyuxuan/projects/tauch_cali`；直接搬会断 |
+| `data/` | **不要**物理搬 `tactile_*`、`smpl_*`、`datasets/*`；用 `TAUC_DATA_ROOT` 或根级软链接统一入口 | 预实验 `probe.py/inventory.py` 硬编码 `ROOT=<repo>`；直接搬会断 |
 | `experiments/repro_*/` | 统一结构：`README.md`、`src/`、`results/`、`logs/`、`figs/`、`.gitignore` 排除 `.venv` | 当前 `repro_underpressure/.venv` 已超过 1 GB；不要提交或复制 |
 | `pipeline/legacy/` | 把 `fixpipe/`、`Data_Process/` 标注为“历史/外部依赖”，或在 README 顶部写明不可独立运行 | 两者含审计证据，移动会影响文档中的相对引用；不建议现在合并 |
 | `pipeline/data/dataset/` 890 npz | 保留为**冻结参考**；如空间紧张，改为按 hash 校验的外部参考 | `rebuild.py --verify-reference` 依赖它；删除后无法逐数组回归 |
@@ -295,8 +295,8 @@ tauch_cali/
 
 ## 8. 产物索引
 
-- 本文：`/home/data/fangyuxuan/projects/tauch_cali/PROJECT_INVENTORY.md`
-- 数据集说明：`/home/data/fangyuxuan/projects/tauch_cali/datasets/README.md`
+- 本文：`<repo>/PROJECT_INVENTORY.md`
+- 数据集说明：`<repo>/datasets/README.md`
 - 机器可读清单：
   - `inventory/dataset_roots.csv` — 顶层目录字节数/文件数/状态
   - `inventory/canonical_sessions.csv` — 313 会话逐条：日期/受试者/动作/rep/左右行数/空足/墙钟/是否在 4dataset/SMPL

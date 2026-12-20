@@ -46,8 +46,8 @@ def main() -> int:
     print("\n[3] Datasets")
     self_canon = ROOT / "data/selfcollected/tactile_canonical_v31"
     n_self = count_files(self_canon, "*.npz")
-    if n_self >= 500:
-        print(f"  OK   selfcollected canonical npz: {n_self} (expected 626)")
+    if n_self == 626:
+        print(f"  OK   selfcollected canonical npz: {n_self}")
     else:
         print(f"  MISS selfcollected canonical npz: {n_self} (expected 626; transfer internal data, see SETUP.md)")
         failures.append("selfcollected tactile_canonical_v31 missing/incomplete")
@@ -62,10 +62,10 @@ def main() -> int:
 
     up = ROOT / "data/underpressure/processed_v1"
     n_up = count_files(up, "*.npz")
-    if n_up >= 218:
-        print(f"  OK   UnderPressure processed npz: {n_up} (expected 218)")
+    if n_up == 218 and (up / "index.csv").exists():
+        print(f"  OK   UnderPressure processed npz: {n_up}, index.csv present")
     else:
-        print(f"  MISS UnderPressure processed npz: {n_up} (expected 218; see SETUP.md)")
+        print(f"  MISS UnderPressure processed: npz={n_up} (expected 218), index.csv={(up / 'index.csv').exists()}; see SETUP.md")
         failures.append("underpressure processed_v1 missing/incomplete")
 
     if (ROOT / "data/step2motion/data").exists():

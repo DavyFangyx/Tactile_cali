@@ -1,8 +1,8 @@
-> 注（2026-12-20）：本文件为早期盘点快照，部分路径沿用旧目录布局（如 `datasets/`、根级 `tactile_raw`）。当前配置与数据放置以仓库根 [SETUP.md](SETUP.md) 和 `z_notes/数据统计说明.md` 为准。
+> 注（2026-12-20）：本文件为早期盘点快照，部分路径沿用旧目录布局（如 `datasets/`、根级 `tactile_raw`）。当前配置与数据放置以仓库根 [SETUP.md](../SETUP.md) 和 `z_notes/数据统计说明.md` 为准。
 
 # 数据集清单（datasets / 数据根说明）
 
-- 项目根：`/home/data/fangyuxuan/projects/tauch_cali`
+- 项目根：`<repo>`
 - 盘点日期：2026-12-06
 - 说明：本文件记录每个数据集的**绝对路径、来源、版本、大小、许可、结构、消费方式与校验结果**。未核实项明确标注“未核实”，不做推测。
 - 总盘点：见 `../PROJECT_INVENTORY.md`；机器可读清单见 `../inventory/`。
@@ -12,15 +12,15 @@
 
 | 数据集 | 绝对路径 | 来源/版本 | 压缩包大小 | 解压后大小 | 许可 | 状态 |
 |---|---|---|---|---:|---:|---|---|
-| 自采触觉原始 | `/home/data/fangyuxuan/projects/tauch_cali/tactile_raw` | 自采 AnySole；2026-04/2026-08 六日期 | 无 | 约 37 MB（939 文件） | 未核实（内部采集） | 部分：313 会话有 CSV；April 空 |
-| 触觉正典 v3.1 | `/home/data/fangyuxuan/projects/tauch_cali/tactile_canonical_v31` | 我方清洗管线 v3.1，2026-10-24 定妆 | 无 | 约 56 MB（626 npz） | 未核实（内部数据） | 可用：313 会话 |
-| 4dataset 触觉 | `/home/data/fangyuxuan/projects/tauch_cali/tactile_4dataset` | lizhe 4_Dataset，2026-12-03 更新 | 无 | 约 15 MB（329 npz） | 未核实（内部数据） | 可用：224 会话 |
-| 4dataset 配置 | `/home/data/fangyuxuan/projects/tauch_cali/tactile_4dataset_config` | 4_Dataset 配套，2026-12 | 无 | 约 1.1 MB（238 文件） | 未核实（内部数据） | 可用 |
-| SMPL 正典 | `/home/data/fangyuxuan/projects/tauch_cali/smpl_canonical` | 自采 mocap 的 SMPL 拟合；四日期 0804/0807/0808/0810 | 无 | 2.6 GB（1525 文件，305 npz） | 未核实（内部数据） | 可用：305 会话 |
-| SMPL 4dataset | `/home/data/fangyuxuan/projects/tauch_cali/smpl_4dataset` | 4_Dataset 正式 SMPL 27 键 + BVH | 无 | 555 MB（448 文件，224 npz + 224 bvh） | 未核实（内部数据） | 可用：224 会话 |
-| MovePort | `/home/data/fangyuxuan/projects/tauch_cali/datasets/moveport` | figshare DOI `10.6084/m9.figshare.25202183.v1`，v1，2024-07-15 | 4.43 GB（25 zip 合计 4,426,616,641 B；含 readme 等共 4,426,623,307 B） | 16.66 GB（16,663,547,905 B） | **未核实**：figshare `license` 字段为空；README 仅要求引用论文 | 可用：25 受试者 / 392 试次 |
-| UnderPressure | `/home/data/fangyuxuan/projects/tauch_cali/datasets/underpressure` | `https://files.inria.fr/UnderPressure/`；SCA 2022 / CGF 41.8 | 3.03 GB（3,026,403,968 B，20 rar） | 8.65 GB（8,651,670,140 B） | 数据：**CC BY-NC-SA 4.0**（每人 `license.txt`）；代码：InterDigital Limited Software Evaluation License（仅限非商业研究） | 可用：10 受试者 / 218 配对序列 |
-| Step2Motion | `/home/data/fangyuxuan/projects/tauch_cali/datasets/step2motion`（数据为空）；代码 `Step2Motion/` 828 MB | 项目页 `https://vcai.mpi-inf.mpg.de/projects/Step2Motion/`；arXiv:2510.22712 | 0（数据）；828 MB（代码仓，含 dancing/UnderPressure 示例与预训练） | 0 | 未核实（数据未下载） | 数据入口需登录；代码仓已就位，不是正式数据集 |
+| 自采触觉原始 | `<repo>/tactile_raw` | 自采 AnySole；2026-04/2026-08 六日期 | 无 | 约 37 MB（939 文件） | 未核实（内部采集） | 部分：313 会话有 CSV；April 空 |
+| 触觉正典 v3.1 | `<repo>/tactile_canonical_v31` | 我方清洗管线 v3.1，2026-10-24 定妆 | 无 | 约 56 MB（626 npz） | 未核实（内部数据） | 可用：313 会话 |
+| 4dataset 触觉 | `<repo>/tactile_4dataset` | lizhe 4_Dataset，2026-12-03 更新 | 无 | 约 15 MB（329 npz） | 未核实（内部数据） | 可用：224 会话 |
+| 4dataset 配置 | `<repo>/tactile_4dataset_config` | 4_Dataset 配套，2026-12 | 无 | 约 1.1 MB（238 文件） | 未核实（内部数据） | 可用 |
+| SMPL 正典 | `<repo>/smpl_canonical` | 自采 mocap 的 SMPL 拟合；四日期 0804/0807/0808/0810 | 无 | 2.6 GB（1525 文件，305 npz） | 未核实（内部数据） | 可用：305 会话 |
+| SMPL 4dataset | `<repo>/smpl_4dataset` | 4_Dataset 正式 SMPL 27 键 + BVH | 无 | 555 MB（448 文件，224 npz + 224 bvh） | 未核实（内部数据） | 可用：224 会话 |
+| MovePort | `<repo>/datasets/moveport` | figshare DOI `10.6084/m9.figshare.25202183.v1`，v1，2024-07-15 | 4.43 GB（25 zip 合计 4,426,616,641 B；含 readme 等共 4,426,623,307 B） | 16.66 GB（16,663,547,905 B） | **未核实**：figshare `license` 字段为空；README 仅要求引用论文 | 可用：25 受试者 / 392 试次 |
+| UnderPressure | `<repo>/datasets/underpressure` | `https://files.inria.fr/UnderPressure/`；SCA 2022 / CGF 41.8 | 3.03 GB（3,026,403,968 B，20 rar） | 8.65 GB（8,651,670,140 B） | 数据：**CC BY-NC-SA 4.0**（每人 `license.txt`）；代码：InterDigital Limited Software Evaluation License（仅限非商业研究） | 可用：10 受试者 / 218 配对序列 |
+| Step2Motion | `<repo>/datasets/step2motion`（数据为空）；代码 `Step2Motion/` 828 MB | 项目页 `https://vcai.mpi-inf.mpg.de/projects/Step2Motion/`；arXiv:2510.22712 | 0（数据）；828 MB（代码仓，含 dancing/UnderPressure 示例与预训练） | 0 | 未核实（数据未下载） | 数据入口需登录；代码仓已就位，不是正式数据集 |
 
 > `du` 与字节数会有差异（块开销、稀疏文件）。本表“大小”优先用实际字节数；顶层汇总用 `du -sh` 的近似值。
 
@@ -28,7 +28,7 @@
 
 ## 1. 自采触觉原始 `tactile_raw`
 
-- 绝对路径：`/home/data/fangyuxuan/projects/tauch_cali/tactile_raw`
+- 绝对路径：`<repo>/tactile_raw`
 - 来源：我方 AnySole 采集；六个日期 `20260419 / 20260422 / 20260804 / 20260807 / 20260808 / 20260810`
 - 版本：采集侧原始 CSV（未清洗）
 - 大小：约 37 MB（`du`）；24.3 MB（文件字节和）；939 文件 = 626 CSV + 313 JSON
@@ -71,7 +71,7 @@ tactile_raw/
 
 ## 2. 触觉正典 `tactile_canonical_v31`
 
-- 绝对路径：`/home/data/fangyuxuan/projects/tauch_cali/tactile_canonical_v31`
+- 绝对路径：`<repo>/tactile_canonical_v31`
 - 来源：`pipeline/tactile_pipeline/rebuild.py` 清洗产物
 - 版本：`schema_version = native_faultrepair_impulse_airborne_baseline_step.v3`（v3.1 定妆 2026-10-24，行级质量包烤入 npz）
 - 大小：约 56 MB；626 npz = 313 会话 × `left.npz/right.npz`
@@ -120,7 +120,7 @@ tactile_canonical_v31/
 
 ## 3. 4dataset 触觉 `tactile_4dataset`
 
-- 绝对路径：`/home/data/fangyuxuan/projects/tauch_cali/tactile_4dataset`
+- 绝对路径：`<repo>/tactile_4dataset`
 - 来源：lizhe 4_Dataset 正式库（2026-12-03 更新）
 - 版本：三模态筛后正式库；aligned 40 Hz + native 异步
 - 大小：约 15 MB；329 npz = 119 aligned + 105 native ×2 侧
@@ -187,7 +187,7 @@ N 范围 130–733，中位 375；按 40 Hz 计约 3.25–18.3 s。无墙钟列�
 
 ## 4. 4dataset 配置 `tactile_4dataset_config`
 
-- 绝对路径：`/home/data/fangyuxuan/projects/tauch_cali/tactile_4dataset_config`
+- 绝对路径：`<repo>/tactile_4dataset_config`
 - 来源/版本：4_Dataset 配套（2026-12）
 - 大小：约 1.1 MB，238 文件
 - 许可：未核实
@@ -202,7 +202,7 @@ N 范围 130–733，中位 375；按 40 Hz 计约 3.25–18.3 s。无墙钟列�
 
 ## 5. SMPL 正典 `smpl_canonical`
 
-- 绝对路径：`/home/data/fangyuxuan/projects/tauch_cali/smpl_canonical`
+- 绝对路径：`<repo>/smpl_canonical`
 - 来源：自采 mocap 的 SMPL 拟合（`mocap_ori_c3d` 命名目录）
 - 版本：完整键拟合产物
 - 大小：2.6 GB；1525 文件 = 305 npz + 1220 JSON（每会话 4 个：`bvh_validation.json`、`motion_quality.json`、`conversion_manifest.json`、`smpl_validation.json`）
@@ -242,7 +242,7 @@ smpl_canonical/
 
 ## 6. SMPL 4dataset `smpl_4dataset`
 
-- 绝对路径：`/home/data/fangyuxuan/projects/tauch_cali/smpl_4dataset`
+- 绝对路径：`<repo>/smpl_4dataset`
 - 来源/版本：4_Dataset 正式 SMPL（27 键）+ SMPL-24 BVH
 - 大小：555 MB；448 文件 = 224 npz + 224 bvh
 - 许可：未核实（内部数据）
@@ -277,8 +277,8 @@ smpl_4dataset/
 
 ## 7. MovePort
 
-- 绝对路径：`/home/data/fangyuxuan/projects/tauch_cali/datasets/moveport`
-- 代码仓：`/home/data/fangyuxuan/projects/tauch_cali/MovePort`（MATLAB 工具箱，git clone）
+- 绝对路径：`<repo>/datasets/moveport`
+- 代码仓：`<repo>/MovePort`（MATLAB 工具箱，git clone）
 - 来源/版本：
   - 数据：figshare DOI `10.6084/m9.figshare.25202183.v1`（article 25202183，v1，2024-07-15）
   - 论文：IEEE TNSRE 2024，DOI `10.1109/TNSRE.2024.3429637`
@@ -327,8 +327,8 @@ datasets/moveport/
 
 ## 8. UnderPressure
 
-- 绝对路径：`/home/data/fangyuxuan/projects/tauch_cali/datasets/underpressure`
-- 代码仓：`/home/data/fangyuxuan/projects/tauch_cali/UnderPressure`（代码本体约 23 MB；其 `dataset/` 已由并行复现 agent 填充约 1.2 GB，属运行态，不是本数据集的第二份拷贝）
+- 绝对路径：`<repo>/datasets/underpressure`
+- 代码仓：`<repo>/UnderPressure`（代码本体约 23 MB；其 `dataset/` 已由并行复现 agent 填充约 1.2 GB，属运行态，不是本数据集的第二份拷贝）
 - 来源/版本：
   - 数据：`https://files.inria.fr/UnderPressure/<subject>-<modality>.rar`
   - 论文：SCA 2022 / Computer Graphics Forum 41.8，DOI `10.1111/cgf.14635`
@@ -393,8 +393,8 @@ datasets/underpressure/
 
 ## 9. Step2Motion
 
-- 数据路径：`/home/data/fangyuxuan/projects/tauch_cali/datasets/step2motion`（**仍为空**）
-- 代码仓：`/home/data/fangyuxuan/projects/tauch_cali/Step2Motion`（2026-12-06 从 GitHub tarball 安装，**828 MB**；此前的中断 git clone 已移出）
+- 数据路径：`<repo>/datasets/step2motion`（**仍为空**）
+- 代码仓：`<repo>/Step2Motion`（2026-12-06 从 GitHub tarball 安装，**828 MB**；此前的中断 git clone 已移出）
 - 来源：项目页 `https://vcai.mpi-inf.mpg.de/projects/Step2Motion/`；数据入口 `https://gvv-assets.mpi-inf.mpg.de/step2motion/`；代码 `https://github.com/JLPM22/Step2Motion`；论文 arXiv:2510.22712（Eurographics 2026）
 - 代码仓内容：
   - `src/`：训练/测试/预处理（`process_underpressure.py`、`process_step2motion.py`、`test_model.py` 等）

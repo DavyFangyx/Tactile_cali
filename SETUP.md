@@ -20,6 +20,8 @@ conda activate tauch_cali
 
 `environment.yml` 固定了当前验证版本：Python 3.9.7，`numpy==2.0.2`、`scipy==1.13.1`、`pandas==2.3.3`、`scikit-learn==1.6.1`、`torch==2.6.0`、`torchvision==0.21.0`、`timm==0.9.16`、`wilds==2.0.0`、`Pillow==10.3.0`、`PyYAML==6.0.3`、`tqdm==4.70.1`。
 
+注意：`conda env create` 在 Linux 上会下载 PyPI 的 CUDA 12.4 相关轮子（约 4–5 GB，环境约 5.8 GB，网络较慢时约 15 分钟以上）。仅 CPU 运行时可改用 CPU 轮子源安装 torch/torchvision。
+
 GPU 机器如需指定 CUDA 12.4 轮子，可先在目标 conda 环境中执行：
 
 ```bash
@@ -171,7 +173,7 @@ PYTHONPATH=. $PY -m domainbed.scripts.prepare_tactile_components \
   --out_dir ../data/domainbed_tactile_components_full
 ```
 
-smoke（小样本、45 成分全覆盖）：
+smoke（小样本、45 成分全覆盖；单元测试与 §5.3 预训练示例依赖此缓存）：
 
 ```bash
 PYTHONPATH=. $PY -m domainbed.scripts.prepare_tactile_components \
@@ -179,6 +181,13 @@ PYTHONPATH=. $PY -m domainbed.scripts.prepare_tactile_components \
   --source_dir ../data/domainbed_tactile \
   --out_dir ../data/domainbed_tactile_components \
   --max_sessions 3 --max_windows 8
+# 为自采 smoke 缓存生成共享划分（§5.3 预训练示例需要）
+PYTHONPATH=. $PY -m domainbed.scripts.prepare_tactile_components \
+  --datasets TactileSelfAction \
+  --source_dir ../data/domainbed_tactile \
+  --out_dir ../data/domainbed_tactile_components \
+  --max_sessions 3 --max_windows 8 \
+  --save_split_file ../data/domainbed_tactile_components/split_TactileSelfAction.json
 ```
 
 ### 5.3 后续实验入口
@@ -201,6 +210,8 @@ PYTHONPATH=. $PY -m domainbed.scripts.run_stage2_comparison ...
 ```
 
 ## 6. 单元测试
+
+前置条件：完成 §3 数据配置（UnderPressure 需有 `processed_v1/index.csv`），并已执行 §5.2 的 smoke 成分缓存构建（测试读取 `data/domainbed_tactile_components/`）。
 
 ```bash
 cd DomainBed
