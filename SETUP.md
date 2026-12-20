@@ -18,23 +18,15 @@ conda env create -f environment.yml
 conda activate tauch_cali
 ```
 
-如果复用已有 conda 环境（Python 3.9）：
+`environment.yml` 固定了当前验证版本：Python 3.9.7，`numpy==2.0.2`、`scipy==1.13.1`、`pandas==2.3.3`、`scikit-learn==1.6.1`、`torch==2.6.0`、`torchvision==0.21.0`、`timm==0.9.16`、`wilds==2.0.0`、`Pillow==10.3.0`、`PyYAML==6.0.3`、`tqdm==4.70.1`。
 
-```bash
-conda create -n tauch_cali python=3.9.7
-conda activate tauch_cali
-pip install -r requirements.txt
-```
-
-`environment.yml` / `requirements.txt` 固定了当前验证版本：`numpy==2.0.2`、`scipy==1.13.1`、`pandas==2.3.3`、`scikit-learn==1.6.1`、`torch==2.6.0`、`torchvision==0.21.0`、`timm==0.9.16`、`wilds==2.0.0`、`Pillow==10.3.0`、`PyYAML==6.0.3`、`tqdm==4.70.1`。
-
-GPU 机器如需 CUDA 12.4 轮子，在 `pip install -r requirements.txt` 前先执行：
+GPU 机器如需指定 CUDA 12.4 轮子，可先在目标 conda 环境中执行：
 
 ```bash
 pip install torch==2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cu124
 ```
 
-说明：`DomainBed/domainbed/requirements.txt` 为上游 DomainBed 原始版本文件，不代表本项目的触觉管线环境。
+再安装 `environment.yml` 中的其余 pip 依赖。说明：`DomainBed/domainbed/requirements.txt` 为上游 DomainBed 原始版本文件，不代表本项目的触觉管线环境。
 
 ## 3. 数据配置
 
@@ -223,7 +215,7 @@ PYTHONPATH=. python -m unittest \
 
 ## 7. git 跟踪范围
 
-提交：`DomainBed/`、`config/`、`docs/`、`z_notes/`、`pipeline/` 代码与文档、`inventory/`、`scripts/`、`environment.yml`、`requirements.txt`、`data/` 的 README／下载脚本／清单／`selfcollected/tactile_config`／`moveport/files.list`、`experiments/posture_benchmark/labels/`、`experiments/subject_specificity_pilot/session_manifest.csv`、`README.md`、`SETUP.md`、`requirements.txt`、`.gitignore`。
+提交：`DomainBed/`、`config/`、`docs/`、`z_notes/`、`pipeline/` 代码与文档、`inventory/`、`scripts/`、`environment.yml`、`data/` 的 README／下载脚本／清单／`selfcollected/tactile_config`／`moveport/files.list`、`experiments/posture_benchmark/labels/`、`experiments/subject_specificity_pilot/session_manifest.csv`、`README.md`、`SETUP.md`、`.gitignore`。
 
 忽略：`data/` 下所有数据集与派生缓存、`experiments/` 下运行产物、`pipeline/tactile_pipeline/{data,inputs,evidence}/`、`third_party/`（含 MovePort、UnderPressure、Step2Motion、SFDA、SICL、MSSDA）、`__pycache__`、`.agentworkforce/`。
 

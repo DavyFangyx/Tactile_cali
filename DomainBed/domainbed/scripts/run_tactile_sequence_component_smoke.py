@@ -29,7 +29,7 @@ from domainbed import tactile_sequence_components as SC
 from domainbed import tactile_sequence_data as SD
 from domainbed import tactile_sequence_specs as SPECS
 from domainbed import tactile_sequence_splits as SS
-from domainbed import tactile_treatments as TT
+from domainbed import tactile_sequence_treatments as TT
 
 
 def _select_smoke_records(dataset, records, max_instances=2):

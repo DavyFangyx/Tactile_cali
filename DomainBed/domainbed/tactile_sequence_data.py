@@ -42,12 +42,13 @@ DEFAULT_TARGET_T = SPECS.DEFAULT_TARGET_T
 SENSITIVITY_TS = tuple(SPECS.SENSITIVITY_TS)
 RESAMPLE_METHOD = SPECS.RESAMPLE_METHOD
 
-SEQUENCE_CACHE_SCHEMA = "tactile_full_sequence_cache/v1"
-INSTANCE_MANIFEST_SCHEMA = "tactile_sequence_instance_manifest/v1"
+SEQUENCE_CACHE_SCHEMA = "tactile_full_sequence_cache/v2"
+INSTANCE_MANIFEST_SCHEMA = "tactile_sequence_instance_manifest/v2"
 OLD_WINDOW_CACHE_COMPATIBLE = False
 
 SELF_GRID_HZ = 30.0
 SELF_MIN_VALID_ROWS = 50
+SELF_MAX_INTERP_GAP_SEC = 0.15
 UP_REL_PATH = os.path.join("data", "underpressure", "processed_v1")
 MP_REL_PATH = os.path.join("data", "moveport", "extracted")
 SELF_REL_PATH = os.path.join("data", "selfcollected",
@@ -575,6 +576,12 @@ def build_instance_records(dataset: str, project_root: str | None = None,
         classes = list(SPECS.MOVEPORT_CLASSES)
         class_keys = list(SPECS.MOVEPORT_CLASSES)
         class_index_map = dict(SPECS.MOVEPORT_CLASS_INDICES)
+    # Standard section-2.3 registration fields on every included/excluded
+    # record.  Unknown values are explicit not_recorded markers.
+    for r in inc:
+        r.update(SPECS.registration_fields_from_record(r, dataset))
+    for r in exc:
+        r.update(SPECS.registration_fields_from_record(r, dataset))
     # unique instance_id check
     ids = [r["instance_id"] for r in inc]
     if len(ids) != len(set(ids)):
@@ -679,7 +686,8 @@ def _load_native_self(record: dict, project_root: str) -> dict:
     if len(t_grid) < 2:
         raise ValueError(f"{record['instance_id']}: fewer than 2 grid "
                          f"frames in overlap")
-    Fs, Vs = [], []
+    Fs, Vs, Vps = [], [], []
+    side_validity = {}
     for side_i, (tv, x_safe, cell_valid_v) in enumerate(feet):
         flat = np.empty((len(t_grid), x_safe.shape[1]), dtype=np.float64)
         for c in range(x_safe.shape[1]):
@@ -689,15 +697,38 @@ def _load_native_self(record: dict, project_root: str) -> dict:
                 flat[:, c] = np.interp(t_grid, tv[good], col[good])
             else:
                 flat[:, c] = 0.0
-        # Validity mask: nearest source row (existing rule) combined with
-        # per-cell validity and interpolated finiteness.
-        idx = np.searchsorted(tv, t_grid).clip(0, len(tv) - 1)
-        vflat = cell_valid_v[idx] & np.isfinite(flat)
+        # Strict gap validity: a grid frame is invalid when the bracketing
+        # valid raw timestamps span more than SELF_MAX_INTERP_GAP_SEC (long
+        # interpolated holes cannot count as valid static observations).
+        # Protocol validity (pre-gap-fix nearest-source-row rule) is kept
+        # separately as V_protocol / metadata diagnostics for reproducibility.
+        jr = np.searchsorted(tv, t_grid, side="right")
+        jl = np.clip(jr - 1, 0, len(tv) - 1)
+        jr0 = np.clip(jr, 0, len(tv) - 1)
+        gap = tv[jr0] - tv[jl]
+        time_valid = ((gap <= SELF_MAX_INTERP_GAP_SEC) &
+                      (t_grid >= tv[0]) & (t_grid <= tv[-1]))
+        choose_left = np.abs(tv[jl] - t_grid) <= np.abs(tv[jr0] - t_grid)
+        idx_strict = np.where(choose_left, jl, jr0)
+        idx_protocol = np.searchsorted(tv, t_grid).clip(0, len(tv) - 1)
+        vflat_protocol = cell_valid_v[idx_protocol] & np.isfinite(flat)
+        vflat = (cell_valid_v[idx_strict] & np.isfinite(flat) &
+                 time_valid[:, None])
         flat = np.where(vflat, flat, 0.0)
         Fs.append(flat.reshape(len(t_grid), 4, 12).astype(np.float32))
         Vs.append(vflat.reshape(len(t_grid), 4, 12))
+        Vps.append(vflat_protocol.reshape(len(t_grid), 4, 12))
+        side_name = ("left", "right")[side_i]
+        side_validity[side_name] = {
+            "grid_total_frames": int(len(t_grid)),
+            "grid_valid_fraction_strict": float(vflat.mean()),
+            "grid_valid_fraction_protocol": float(vflat_protocol.mean()),
+            "grid_invalidated_by_gap_frames": int((~time_valid).sum()),
+            "max_interp_gap_sec": float(SELF_MAX_INTERP_GAP_SEC),
+        }
     F = np.stack(Fs, axis=1)  # (N, 2, 4, 12)
     V = np.stack(Vs, axis=1)
+    Vp = np.stack(Vps, axis=1)
     N = int(len(t_grid))
     return {
         "record": record,
@@ -705,6 +736,7 @@ def _load_native_self(record: dict, project_root: str) -> dict:
         "X": np.ascontiguousarray(F, dtype=np.float32),  # canonical field ADC
         "raw_input": np.ascontiguousarray(F, dtype=np.float32),
         "V": V,
+        "V_protocol": Vp,
         "meta": {
             "N_native": N,
             "native_hz": float(hz),
@@ -720,8 +752,10 @@ def _load_native_self(record: dict, project_root: str) -> dict:
             "grid_rule": "valid rows isfinite(t) & row_quality_flags==0; "
                          "left/right common overlap; "
                          "t_grid=arange(lo,hi+1e-9,1/30); linear "
-                         "interpolation per channel; cell_valid mapped by "
-                         "nearest source row",
+                         "interpolation per channel; strict validity uses "
+                         "nearest bracketing source row and invalidates "
+                         "frames spanning >0.15 s; protocol mask preserved "
+                         "in V_protocol via nearest source row",
             "field_unit": "ADC_amplitude",
             "raw_unit": "ADC_amplitude_counts",
             "area_conversion": "uniform cell-area proxy 1.0; ADC "
@@ -729,11 +763,24 @@ def _load_native_self(record: dict, project_root: str) -> dict:
             "layout": [2, 4, 12],
             "native_layout": "processed48 [rows, 48] reshaped (4,12); "
                              "dual-foot stacked axis 1",
-            "validity_rule": "valid source rows and cell_valid; no automatic "
-                             "0.5s window crop; no zero-filling of missing "
-                             "feet",
+            "validity_rule": "valid source rows and cell_valid; linear "
+                             "interpolation grid frames whose bracketing "
+                             "valid raw rows span > 0.15 s are invalid; no "
+                             "automatic 0.5s window crop; no zero-filling of "
+                             "missing feet",
             "native_valid_all": bool(V.all()),
             "native_valid_fraction": float(V.mean()) if V.size else 0.0,
+            "protocol_valid_all": bool(Vp.all()),
+            "protocol_valid_fraction": float(Vp.mean()) if Vp.size else 0.0,
+            "strict_gap_validity": {
+                "rule": "interpolated_grid_frame_invalid_if_bracketing_"
+                        "valid_timestamps_span_gt_threshold",
+                "max_interp_gap_sec": float(SELF_MAX_INTERP_GAP_SEC),
+                "gap_invalidated_fraction": float(
+                    1.0 - (V.mean() / Vp.mean())
+                    if Vp.size and Vp.mean() > 0 else 0.0),
+                "side": side_validity,
+            },
             "invalid_frame_count": int((~V.any(axis=(1, 2, 3))).sum())
             if V.ndim == 4 else 0,
             "source_metadata": {
@@ -1322,17 +1369,37 @@ def build_instance_metadata(record: dict, loaded_meta: dict, *,
         "fft_requires_complete_validity": True,
         "missing_never_zero_filled_as_valid": True,
     }
+    for k in ("protocol_valid_all", "protocol_valid_fraction",
+              "strict_gap_validity"):
+        if k in loaded_meta:
+            validity[k] = loaded_meta[k]
+    ds = record.get("dataset")
+    reg = SPECS.registration_fields_from_record(record, ds)
     meta = {
         "instance_id": record["instance_id"],
-        "dataset": record["dataset"],
+        "dataset": ds,
         "task_version": TASK_VERSION,
         "protocol_version": PROTOCOL_VERSION,
+        "registration_schema": reg.get("registration_schema"),
         "subject": record.get("subject"),
         "class_key": record.get("class_key"),
         "class_name": record.get("class_name"),
         "class_index": int(record.get("class_index", -1)),
         "label": int(record.get("label", record.get("class_index", -1))),
-        "split_group": record.get("split_group", record["instance_id"]),
+        "split_group": reg.get("split_group",
+                               record.get("split_group",
+                                          record["instance_id"])),
+        "recording_id": reg.get("recording_id"),
+        "wear_condition": reg.get("wear_condition"),
+        "wear_condition_separately_recorded":
+            reg.get("wear_condition_separately_recorded"),
+        "wear_condition_convention": reg.get("wear_condition_convention"),
+        "wear_condition_basis": reg.get("wear_condition_basis"),
+        "session": reg.get("session"),
+        "trial": reg.get("trial"),
+        "recording_id_basis": reg.get("recording_id_basis"),
+        "session_basis": reg.get("session_basis"),
+        "trial_basis": reg.get("trial_basis"),
         "condition": record.get("condition"),
         "source_path": record.get("source_path"),
         "source_files": list(record.get("source_files", [])),
@@ -1361,6 +1428,7 @@ def build_instance_metadata(record: dict, loaded_meta: dict, *,
         "source_metadata": loaded_meta.get("source_metadata", {}),
         "raw_time_stats": loaded_meta.get("raw_time_stats"),
     }
+    meta.update(SPECS.model_visible_information_block())
     if "raw_overlap_duration_sec" in loaded_meta:
         meta["raw_overlap_duration_sec"] = loaded_meta.get(
             "raw_overlap_duration_sec")
@@ -1631,10 +1699,16 @@ def write_sequence_caches(
     # Native instance manifest (no T requirement)
     native_manifest_path = os.path.join(
         out_dir, "instances", f"{dataset}_instances.json")
+    model_visible = SPECS.model_visible_information_block()
     native_manifest = {
         "schema": INSTANCE_MANIFEST_SCHEMA,
         "task_version": TASK_VERSION,
         "protocol_version": PROTOCOL_VERSION,
+        "registration_schema": SPECS.REGISTRATION_SCHEMA,
+        "required_instance_registration_fields": list(
+            SPECS.REQUIRED_INSTANCE_REGISTRATION_FIELDS),
+        "instance_registration": SPECS.instance_registration_block(dataset),
+        **model_visible,
         "dataset": dataset,
         "task_id": card.get("task_id"),
         "task_card_path": card_path,
@@ -1686,6 +1760,10 @@ def write_sequence_caches(
         _write_json(inst_meta_path, {
             "schema": INSTANCE_MANIFEST_SCHEMA,
             "task_version": TASK_VERSION,
+            "registration_schema": SPECS.REGISTRATION_SCHEMA,
+            "required_instance_registration_fields": list(
+                SPECS.REQUIRED_INSTANCE_REGISTRATION_FIELDS),
+            **model_visible,
             "target_T": T,
             "dataset": dataset,
             "instances": meta_list,
@@ -1700,7 +1778,22 @@ def write_sequence_caches(
         subject = np.asarray([str(m["subject"]) for m in meta_list],
                              dtype="<U16")
         domain = subject.copy()
-        session = ids.copy()
+        session = np.asarray([str(m.get("session", "not_recorded"))
+                              for m in meta_list], dtype="<U64")
+        recording_id = np.asarray(
+            [str(m.get("recording_id", "not_recorded")) for m in meta_list],
+            dtype="<U128")
+        wear_condition = np.asarray(
+            [str(m.get("wear_condition", "not_recorded"))
+             for m in meta_list], dtype="<U64")
+        trial = np.asarray([str(m.get("trial", "not_recorded"))
+                            for m in meta_list], dtype="<U32")
+        model_visible_duration = np.asarray(
+            [bool((m.get("model_visible_duration") or {}).get(
+                "visible", False)) for m in meta_list], dtype=bool)
+        model_visible_time_coords = np.asarray(
+            [bool((m.get("model_visible_time_coords") or {}).get(
+                "visible", False)) for m in meta_list], dtype=bool)
         N_native_arr = np.asarray([m["N_native"] for m in meta_list],
                                   dtype=np.int64)
         native_hz_arr = np.asarray([m["native_hz"] for m in meta_list],
@@ -1728,6 +1821,10 @@ def write_sequence_caches(
             "instance_id": ids, "y": y, "label": y,
             "class_name": class_name, "class_key": class_key,
             "subject": subject, "domain": domain, "session": session,
+            "recording_id": recording_id, "wear_condition": wear_condition,
+            "trial": trial,
+            "model_visible_duration": model_visible_duration,
+            "model_visible_time_coords": model_visible_time_coords,
             "N_native": N_native_arr, "native_hz": native_hz_arr,
             "native_start": native_start_arr,
             "native_last_timestamp": native_last_arr,
@@ -1778,9 +1875,14 @@ def write_sequence_caches(
 
         manifest = {
             "schema": SEQUENCE_CACHE_SCHEMA,
-            "cache_version": 1,
+            "cache_version": 2,
             "protocol_version": PROTOCOL_VERSION,
             "task_version": TASK_VERSION,
+            "registration_schema": SPECS.REGISTRATION_SCHEMA,
+            "required_instance_registration_fields": list(
+                SPECS.REQUIRED_INSTANCE_REGISTRATION_FIELDS),
+            "instance_registration": SPECS.instance_registration_block(dataset),
+            **model_visible,
             "task_id": card.get("task_id"),
             "task_card_path": card_path,
             "task_card_sha256": card_hash,

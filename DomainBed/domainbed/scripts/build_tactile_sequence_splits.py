@@ -28,6 +28,15 @@ def _records_from_cache(cache: SD.SequenceCache):
                                 str(cache.meta["class_name"][i])),
             "class_key": m.get("class_key", str(cache.meta["class_key"][i])),
         }
+        for f in ("registration_schema", "recording_id", "wear_condition",
+                  "session", "trial", "wear_condition_separately_recorded",
+                  "wear_condition_convention", "wear_condition_basis",
+                  "recording_id_basis", "session_basis", "trial_basis"):
+            if f in m:
+                rec[f] = m[f]
+            elif f in cache.meta:
+                rec[f] = str(cache.meta[f][i])
+        rec.setdefault("registration_schema", SPECS.REGISTRATION_SCHEMA)
         recs.append(rec)
     return recs
 

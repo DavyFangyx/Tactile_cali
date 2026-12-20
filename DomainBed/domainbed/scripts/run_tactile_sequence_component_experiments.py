@@ -35,7 +35,7 @@ from domainbed import tactile_sequence_components as SC
 from domainbed import tactile_sequence_data as SD
 from domainbed import tactile_sequence_specs as SPECS
 from domainbed import tactile_sequence_splits as SS
-from domainbed import tactile_treatments as TT
+from domainbed import tactile_sequence_treatments as TT
 
 BLOCK_COUNT = 16
 FEATURE_CACHE_SCHEMA = "tactile_sequence_component_feature_cache/v1"

@@ -18,7 +18,7 @@ from domainbed import tactile_sequence_components as SC
 from domainbed import tactile_sequence_data as SD
 from domainbed import tactile_sequence_splits as SS
 from domainbed import tactile_sequence_specs as SPECS
-from domainbed import tactile_treatments as TT
+from domainbed import tactile_sequence_treatments as TT
 from domainbed.scripts import prepare_tactile_sequence_cache as PREP
 from domainbed.scripts import check_tactile_sequence_sensitivity as SENS
 
@@ -213,6 +213,25 @@ class TestTaskCardsAndAudit(unittest.TestCase):
             self.assertIn("axis=0", adapter["first_version_method"])
             self.assertTrue(adapter["not_applied_to"][
                 "static_fields_and_low_dim_quantities"])
+            self.assertEqual(card["registration_schema"],
+                             SPECS.REGISTRATION_SCHEMA)
+            ir = card["instance_registration"]
+            self.assertEqual(ir["schema"], SPECS.REGISTRATION_SCHEMA)
+            self.assertEqual(set(ir["required_fields"]),
+                             set(SPECS.REQUIRED_INSTANCE_REGISTRATION_FIELDS))
+            for f in SPECS.REQUIRED_INSTANCE_REGISTRATION_FIELDS:
+                self.assertIn(f, ir["field_conventions"])
+                self.assertTrue(ir["field_conventions"][f])
+            self.assertIs(card["model_visible_duration"]["visible"], True)
+            self.assertIs(card["model_visible_time_coords"]["visible"], False)
+            self.assertIn("duration", card["model_visible_duration"]
+                          ["description"].lower())
+            self.assertIn("source", card["model_visible_time_coords"])
+            self.assertTrue(card["model_visible_time_coords"]["source"])
+            self.assertFalse(card["model_visible_time_coords"]
+                             ["raw_time_coordinates_input"])
+            self.assertFalse(card["model_visible_time_coords"]
+                             ["absolute_timestamps_input"])
             self.assertIn("pending_items", card)
             self.assertTrue(card["pending_items"])
             # boundary must not be marked verified without verification_source
@@ -538,8 +557,29 @@ class TestNativeSequenceDataAndAdaptation(unittest.TestCase):
                   "native_last_timestamp", "duration_support_sec",
                   "target_T", "effective_hz", "resample_method",
                   "time_mapping", "validity", "source_path", "source_hash",
-                  "boundary_status", "task_version"):
+                  "boundary_status", "task_version", "recording_id",
+                  "wear_condition", "session", "trial", "split_group",
+                  "model_visible_duration", "model_visible_time_coords"):
             self.assertIn(k, m)
+        self.assertEqual(m["recording_id"], "20260804/S5/S5011")
+        self.assertEqual(m["session"], "S5011")
+        self.assertEqual(m["trial"], "1")
+        self.assertFalse(m["wear_condition_separately_recorded"])
+        self.assertTrue(m["wear_condition"].startswith("subject_date:S5:"))
+        self.assertIs(m["model_visible_duration"]["visible"], True)
+        self.assertIs(m["model_visible_time_coords"]["visible"], False)
+        self.assertIn("recording_id", cache.meta)
+        self.assertIn("wear_condition", cache.meta)
+        self.assertIn("session", cache.meta)
+        self.assertIn("trial", cache.meta)
+        self.assertIn("model_visible_duration", cache.meta)
+        self.assertIn("model_visible_time_coords", cache.meta)
+        self.assertEqual(str(cache.meta["recording_id"][0]),
+                         "20260804/S5/S5011")
+        self.assertEqual(str(cache.meta["session"][0]), "S5011")
+        self.assertEqual(str(cache.meta["trial"][0]), "1")
+        self.assertTrue(bool(cache.meta["model_visible_duration"][0]))
+        self.assertFalse(bool(cache.meta["model_visible_time_coords"][0]))
         self.assertEqual(m["target_T"], 32)
         self.assertEqual(m["boundary_status"], "pending_audit")
         self.assertTrue(m["validity"]["native_valid_all"])
@@ -577,6 +617,81 @@ class TestNativeSequenceDataAndAdaptation(unittest.TestCase):
             json.dump({"schema": "tactile_window_cache/v1"}, f)
         with self.assertRaises(ValueError):
             SD.SequenceCache(legacy_dir)
+
+
+class TestInstanceRegistrationFields(unittest.TestCase):
+    def test_dataset_specific_registration_fields_and_explicit_missing(self):
+        root = _build_temp_project()
+        try:
+            # self-collected: subject+date wear proxy, code session, rep trial
+            r = SD.build_instance_records("TactileSelfAction", root)
+            inc = r["included"][0]
+            self.assertEqual(inc["recording_id"],
+                             "tactile_canonical_v31/20260804/S5/S5011"
+                             .split("tactile_canonical_v31/")[-1])
+            self.assertEqual(inc["session"], inc["code"])
+            self.assertEqual(inc["trial"], inc["rep"])
+            self.assertEqual(inc["wear_condition"],
+                             f"subject_date:{inc['subject']}:{inc['date']}")
+            self.assertFalse(inc["wear_condition_separately_recorded"])
+            self.assertEqual(inc["wear_condition_convention"],
+                             "subject_date")
+            self.assertEqual(inc["split_group"], inc["instance_id"])
+            self.assertTrue(r["excluded"])
+            self.assertEqual(r["excluded"][0]["recording_id"],
+                             "20260804/S5/S5012")
+            # UnderPressure: no-suffix sequence -> explicit not_recorded trial;
+            # suffix sequence semantics preserved verbatim with unknown
+            # wear_condition explicit not_recorded.
+            ur = SD.build_instance_records("TactileUnderPressureAction", root)
+            u0 = ur["included"][0]
+            self.assertEqual(u0["wear_condition"], "not_recorded")
+            self.assertEqual(u0["trial"], "not_recorded")
+            self.assertIn(u0["session"], {f"S1:WalkForwardsNormal",
+                                          f"S1:JogBackwards",
+                                          f"S2:HoppingLeftFoot"})
+            with_suffix = SPECS.registration_fields_from_record({
+                "dataset": "TactileUnderPressureAction",
+                "instance_id": "TactileUnderPressureAction:S2:"
+                               "HoppingLeftFoot-1",
+                "subject": "S2",
+                "condition": {"sequence": "HoppingLeftFoot-1"},
+            }, "TactileUnderPressureAction")
+            self.assertEqual(with_suffix["recording_id"],
+                             "S2:HoppingLeftFoot-1")
+            self.assertEqual(with_suffix["session"],
+                             "S2:HoppingLeftFoot")
+            self.assertEqual(with_suffix["trial"], "-1")
+            self.assertEqual(with_suffix["wear_condition"], "not_recorded")
+            self.assertFalse(with_suffix[
+                "wear_condition_separately_recorded"])
+            # MovePort: relative ips path recording_id, subject:condition
+            # session, filename suffix trial, explicit not_recorded wear.
+            mr = SD.build_instance_records("TactileMovePortAction", root)
+            m0 = mr["included"][0]
+            self.assertEqual(m0["recording_id"], "1/still/ips_1.csv")
+            self.assertEqual(m0["session"], "S1:still")
+            self.assertEqual(m0["trial"], "1")
+            self.assertEqual(m0["wear_condition"], "not_recorded")
+            self.assertFalse(m0["wear_condition_separately_recorded"])
+            self.assertTrue(m0["excluded"])
+            for ex in mr["excluded"]:
+                self.assertIn("recording_id", ex)
+                self.assertIn("wear_condition", ex)
+                self.assertIn("session", ex)
+                self.assertIn("trial", ex)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_generic_missing_values_are_explicit_not_fabricated(self):
+        f = SPECS.registration_fields_from_record(
+            {"dataset": "Unknown", "instance_id": "x:1"}, "Unknown")
+        self.assertEqual(f["recording_id"], "x:1")
+        self.assertEqual(f["wear_condition"], "not_recorded")
+        self.assertEqual(f["session"], "not_recorded")
+        self.assertEqual(f["trial"], "not_recorded")
+        self.assertEqual(f["split_group"], "x:1")
+        self.assertFalse(f["wear_condition_separately_recorded"])
 
 
 class TestInstanceSplits(unittest.TestCase):
@@ -966,14 +1081,24 @@ class _CacheSplitFixtureMixin:
         records = []
         for i in range(len(cls.cache)):
             m = cls.cache.metadata(i)
-            records.append({
+            rec = {
                 "instance_id": str(cls.cache.meta["instance_id"][i]),
                 "split_group": str(cls.cache.meta["split_group"][i]),
                 "subject": str(cls.cache.meta["subject"][i]),
                 "label": int(cls.cache.meta["y"][i]),
                 "class_name": str(cls.cache.meta["class_name"][i]),
                 "class_key": str(cls.cache.meta["class_key"][i]),
-            })
+            }
+            for f in ("registration_schema", "recording_id",
+                      "wear_condition", "session", "trial",
+                      "wear_condition_separately_recorded",
+                      "wear_condition_convention", "wear_condition_basis",
+                      "recording_id_basis", "session_basis", "trial_basis"):
+                if f in m:
+                    rec[f] = m[f]
+                elif f in cls.cache.meta:
+                    rec[f] = str(cls.cache.meta[f][i])
+            records.append(rec)
         cls.records = records
         cls.spec = SS.build_sequence_split_spec(
             "TactileSelfAction", records, task_card=cls.card,

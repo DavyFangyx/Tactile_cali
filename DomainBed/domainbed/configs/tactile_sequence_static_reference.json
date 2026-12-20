@@ -1,0 +1,202 @@
+{
+  "schema": "tactile_sequence_static_reference_config/v1",
+  "config_version": "full_sequence_static_reference.v1",
+  "task_version": "full_sequence_har.v2",
+  "protocol_version": "complete_sequence_input.v1",
+  "created_date": "2026-12-20",
+  "user_decision": {
+    "status": "frozen_by_user",
+    "decision_date": "2026-12-20",
+    "scheme": "middle",
+    "summary": "Static quasi-static reference extraction on the complete-sequence native timeline: 1.0 s candidate segment, 0.25 s pre/post check margins, 0.25 s scan step; whole dual-foot field RMS velocity and RMS acceleration (middle thresholds) plus spatial redistribution guards (left-right asymmetry rate and COP speed); validity >= 0.95 on J and check range, positive total amplitude s>0; select the most stable qualifying segment using the frozen minimax threshold-ratio score and deterministic tie-break. Missing candidates stay missing_reference (no loose/permissive downgrade, no borrowing, no zero fill).",
+    "dataset_scope_decisions": {
+      "TactileSelfAction": "in_sample_control_only: action-01 HAR task-instance subsegments are extracted as in-sample reference/control objects (reference_protocol=in_sample_control, independent=false); they are not formal independent static references. No independent static calibration recording exists; formal independent reference coverage is not claimed.",
+      "TactileUnderPressureAction": "in_sample_unavailable_under_frozen_middle_plus_guard: no task sequence passes middle+guard (0/208), so no in-sample reference objects are generated and no loose/permissive downgrade is used. Excluded IdleCrouchingSittingKneeing recordings are recorded only as separate independent-recording data facts/availability with semantic limitation (mixed idle/crouch/sitting/kneeing activity; standing posture not manually verified); they are not used as task-sequence in-sample references and formal independent reference coverage is not claimed.",
+      "TactileMovePortAction": "diagnostic_candidates_only_no_reference_generated: the per-subject one-still-trial holdout reference scheme is rejected because it destroys HAR class coverage (only 2 still trials / 22 of 24 subjects lose class 0) and is not generated. Still candidate pass counts and reasons are reported diagnostically; no reference bundle entries and no in-sample or held-out references are generated; no surrogate physical area/shoe-area quantity is fabricated."
+    },
+    "self_loader_strict_gap_decision": {
+      "max_interp_gap_sec": 0.15,
+      "rule": "For TactileSelfAction native loader, grid frames whose bracketing valid raw timestamps span >0.15 s are invalid (V=False); the previous protocol mask is retained as V_protocol/diagnostic fields. Candidate validity >=0.95 is computed on the strict gap mask."
+    }
+  },
+  "selection": {
+    "scheme": "middle",
+    "candidate_duration_sec": 1.0,
+    "pre_check_sec": 0.25,
+    "post_check_sec": 0.25,
+    "step_sec": 0.25,
+    "min_valid_fraction": 0.95,
+    "require_positive_s": true,
+    "require_all_cells_valid": false,
+    "whole_field_stability_metrics": [
+      "v_rms_rel_cell_per_s",
+      "a_rms_rel_cell_per_s2"
+    ],
+    "spatial_guard_metrics": [
+      "lr_asym_rate_max_per_s",
+      "cop_speed_max_diag_per_s"
+    ],
+    "metric_definitions": {
+      "s": "s = sum_{l,i} B_{l i} > 0, B_{l i} = mean_{t in J, valid} F_{l i}(t); dual-foot shared scalar",
+      "cellmean_J": "s_J / (2*H*W)",
+      "v_rms_rel_cell_per_s": "RMS over valid frame pairs/cells in check range C=[c0,c1) of |F(t+1)-F(t)| / (cellmean_J * dt), per second",
+      "a_rms_rel_cell_per_s2": "RMS over valid frame triples/cells in check range C of |F(t+1)-2F(t)+F(t-1)| / (cellmean_J * dt^2), per second^2",
+      "lr_asym_rate_max_per_s": "max over valid all-cell frame pairs in C of |d/dt[(L_L-L_R)/(L_L+L_R)]| where L_l(t)=sum_i F_{l i}(t), units 1/s",
+      "cop_speed_max_diag_per_s": "max over valid all-cell frame pairs in C and both feet of ||d COP_l(t)/dt|| / foot_span_diag_l, where COP uses per-foot normalized spatial distribution q(t)=F/L_foot; units 1/s"
+    },
+    "scoring": {
+      "name": "minimax_normalized_threshold_ratio",
+      "formula": "score = max(v_rms_rel_cell_per_s/v_thr, a_rms_rel_cell_per_s2/a_thr, lr_asym_rate_max_per_s/lr_thr, cop_speed_max_diag_per_s/cop_thr)",
+      "qualification": "s > 0 AND seg_valid_fraction >= min_valid_fraction AND check_valid_fraction >= min_valid_fraction AND all four metrics finite AND all four normalized ratios <= 1.0; lower score is more stable",
+      "tie_break": "Ascending deterministic sort key (score, frame_start, frame_end, dataset, recording_id, instance_id); the first row is selected. No randomness.",
+      "selection_rule": "most_stable"
+    },
+    "thresholds": {
+      "TactileSelfAction": {
+        "v_rms_rel_cell_per_s": 1.97,
+        "a_rms_rel_cell_per_s2": 74.0,
+        "lr_asym_rate_max_per_s": 1.5419,
+        "cop_speed_max_diag_per_s": 1.7233
+      },
+      "TactileUnderPressureAction": {
+        "v_rms_rel_cell_per_s": 6.55,
+        "a_rms_rel_cell_per_s2": 770.2,
+        "lr_asym_rate_max_per_s": 4.3423,
+        "cop_speed_max_diag_per_s": 8.101
+      },
+      "TactileMovePortAction": {
+        "v_rms_rel_cell_per_s": 1.55,
+        "a_rms_rel_cell_per_s2": 159.5,
+        "lr_asym_rate_max_per_s": 0.2712,
+        "cop_speed_max_diag_per_s": 0.1193
+      }
+    }
+  },
+  "threshold_provenance": {
+    "source_option_name": "rms_middle_plus_redistribution_guard",
+    "source_files": [
+      {
+        "path": "experiments/static_reference_analysis_sequence/outputs/criteria_options.json",
+        "sha256": "420acdded49f90f395abc124e7ae3bf01bb5d3e37185fa65585d13816b7fa924"
+      },
+      {
+        "path": "experiments/static_reference_analysis_sequence/outputs/threshold_calibration.csv",
+        "sha256": "1c06d7f4149ced434803fcd88fc14d7d5f3b8d99319a1db4adb303667c531583"
+      },
+      {
+        "path": "experiments/static_reference_analysis_sequence/outputs/criteria_options_flat.csv",
+        "sha256": "d9f136650cc774631d25c1df3dc9b82629081a1288136fbd0bc529d49817851c"
+      }
+    ],
+    "derivation": {
+      "scheme_level": "middle = 80th percentile of per-recording best-window v_rms / a_rms over known-static-source recordings, rounded (v to 2 decimals, a to 1 decimal)",
+      "spatial_guard": "90th percentile of per-recording best-window lr_asym_rate_max_per_s / cop_speed_max_diag_per_s over known-static-source recordings (4 decimals for rate, 3-4 decimals as stored)",
+      "known_static_source_by_dataset": {
+        "TactileSelfAction": "action01_standing_like (HAR action 01 站立-重心左右移动)",
+        "TactileUnderPressureAction": "idle_mixed_independent (excluded IdleCrouchingSittingKneeing recording)",
+        "TactileMovePortAction": "still (MovePort still HAR trial)"
+      },
+      "note": "Values are copied exactly from criteria_options.json option rms_middle_plus_redistribution_guard and cross-checked against criteria_options_flat.csv / threshold_calibration.csv; they are not re-derived or silently altered in this config."
+    },
+    "units": {
+      "TactileSelfAction": {
+        "field_unit": "ADC_amplitude",
+        "area_conversion": "uniform cell-area proxy 1.0; ADC uncalibrated, never claimed as N or Pa"
+      },
+      "TactileUnderPressureAction": {
+        "field_unit": "N",
+        "area_conversion": "pressure [N/cm^2] * per-subject cell area [cm^2] -> N"
+      },
+      "TactileMovePortAction": {
+        "field_unit": "psi_cell_proxy",
+        "area_conversion": "psi * uniform cell-area proxy 1.0; 682 cells retained; not physical force; no absolute sole-area metadata is fabricated"
+      }
+    }
+  },
+  "dataset_scopes": {
+    "TactileSelfAction": {
+      "known_static_source": "action01_standing_like",
+      "eligible_recording_selector": {
+        "source_collection": "task_instance",
+        "condition_action": "01",
+        "class_name": "站立-重心左右移动"
+      },
+      "reference_protocol": "in_sample_control",
+      "dataset_scope": "self_in_sample_control_only",
+      "analysis_role": "in_sample_control",
+      "formal_independent_reference_eligible": false,
+      "independent_of_instance": false,
+      "in_sample_control_allowed": true,
+      "generate_reference_bundle": true,
+      "bundle_role": "in_sample_control",
+      "semantic_caveat": "HAR class 0 trial (站立-重心左右移动, weight-shift standing-like) is not dedicated neutral-standing calibration; selected subfragments lie inside complete HAR task instances and are in-sample controls only. Formal independent use would require excluding/holding out the entire source recording and new calibration is preferable. S10 has no dual-foot action-01 recording.",
+      "missing_reasons": {
+        "group_no_qualifying": "no_qualifying_action01_subsegment_under_frozen_middle_plus_guard",
+        "subject_no_source": "no_action01_dual_foot_recording_for_subject_wear",
+        "formal_independent": "no_dedicated_independent_static_calibration_recording_in_self_collected_data"
+      },
+      "other_sources_policy": "Other self action classes (02/06/10 and dynamic actions) may be scanned for diagnostic reporting only and never substitute for the registered action-01 known static source.",
+      "mapping_no_reference_reason": "no_action01_dual_foot_recording_for_subject_wear"
+    },
+    "TactileUnderPressureAction": {
+      "known_static_source": "idle_mixed_independent",
+      "eligible_recording_selector": {
+        "source_collection": "excluded_recording",
+        "condition_sequence": "IdleCrouchingSittingKneeing",
+        "exclusion_reason": "not_in_project_derived_4_classes"
+      },
+      "reference_protocol": "independent_recording_diagnostic_semantics_unverified",
+      "dataset_scope": "underpressure_excluded_idle_diagnostic_fact_only",
+      "analysis_role": "diagnostic_independent_recording_fact",
+      "formal_independent_reference_eligible": false,
+      "independent_of_instance": true,
+      "in_sample_control_allowed": false,
+      "generate_reference_bundle": true,
+      "bundle_role": "diagnostic_independent_recording_fact_not_formal_coverage",
+      "semantic_caveat": "Excluded IdleCrouchingSittingKneeing recording is recording-disjoint from the 4-class HAR task instances, but it is a mixed idle/crouch/sitting/kneeing sequence and neutral standing posture has not been manually/video verified; recorded as separate data fact/availability only, not as task-sequence in-sample reference and not claimed as formal independent reference coverage without user confirmation.",
+      "in_sample_scope": {
+        "allowed": false,
+        "status": "in_sample_unavailable_under_frozen_middle_plus_guard",
+        "missing_reason": "no_underpressure_task_sequence_passes_frozen_middle_plus_guard_0_of_208",
+        "note": "Do not relax to loose/permissive to obtain in-sample references; task sequences stay missing_reference/unavailable."
+      },
+      "missing_reasons": {
+        "group_no_qualifying_idle": "no_qualifying_idle_recording_subsegment_under_frozen_middle_plus_guard",
+        "formal_independent": "idle_candidate_semantics_unverified_not_claimed_as_formal_coverage",
+        "in_sample": "no_underpressure_task_sequence_passes_frozen_middle_plus_guard_0_of_208"
+      },
+      "other_sources_policy": "UnderPressure task-activity sequences are scanned for verification of in-sample unavailability only and never used as references under frozen middle+guard; no loose/permissive fallback.",
+      "mapping_no_reference_reason": "no_qualifying_idle_recording_subsegment_under_frozen_middle_plus_guard"
+    },
+    "TactileMovePortAction": {
+      "known_static_source": "still",
+      "eligible_recording_selector": {
+        "source_collection": "task_instance",
+        "condition_condition": "still"
+      },
+      "reference_protocol": "not_generated_diagnostic_only",
+      "dataset_scope": "moveport_diagnostic_facts_only_no_reference_generated",
+      "analysis_role": "diagnostic_only",
+      "formal_independent_reference_eligible": false,
+      "independent_of_instance": false,
+      "in_sample_control_allowed": false,
+      "generate_reference_bundle": false,
+      "bundle_role": "none",
+      "semantic_caveat": "still is a neutral-standing posture but is HAR class 0 task instance (candidate fragments overlap their own complete HAR instance). The excluded treadmill_* recordings are dynamic gait and not static/standing calibration; patient S25 is excluded. The per-subject one-still-trial holdout scheme is rejected and not generated because it destroys HAR class coverage; no reference object is generated for MovePort. No absolute shoe/sole area metadata exists, so quantities requiring it are not fabricated.",
+      "missing_reasons": {
+        "formal_independent": "no_dedicated_independent_static_calibration_recording_holdout_scheme_rejected_scope_decision",
+        "in_sample": "reference_generation_not_requested_scope_decision_moveport_diagnostic_only",
+        "group_no_qualifying": "no_qualifying_still_subsegment_under_frozen_middle_plus_guard",
+        "gait_treadmill_not_static": "excluded_treadmill_gait_recordings_are_dynamic_gait_not_static_calibration"
+      },
+      "holdout_policy": {
+        "adopted": false,
+        "scheme": "hold_out_one_still_trial_per_subject",
+        "reason": "rejected_by_user: removes 24/92 task instances, leaves only 2 still trials globally (22/24 subjects lose class 0); not feasible without new data",
+        "generated": false
+      },
+      "other_sources_policy": "Other MovePort posture conditions and excluded treadmill/patient recordings are scanned for diagnostic facts only; none can substitute for a registered static calibration source.",
+      "mapping_no_reference_reason": "no_reference_generated_by_scope_decision:moveport_diagnostic_only"
+    }
+  }
+}

@@ -15,10 +15,12 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 
-TASK_CARD_SCHEMA = "tactile_full_sequence_task_card/v1"
+TASK_CARD_SCHEMA = "tactile_full_sequence_task_card/v2"
 TASK_VERSION = "full_sequence_har.v2"
 PROTOCOL_VERSION = "complete_sequence_input.v1"
+REGISTRATION_SCHEMA = "tactile_sequence_registration/v1"
 DEFAULT_TARGET_T = 1024
 SENSITIVITY_TS = (512, 1024, 2048)
 RESAMPLE_METHOD = "scipy.signal.resample(X, num=T, axis=0)"
@@ -29,6 +31,18 @@ DATASET_NAMES = (
     "TactileSelfAction",
     "TactileUnderPressureAction",
     "TactileMovePortAction",
+)
+
+REQUIRED_INSTANCE_REGISTRATION_FIELDS = (
+    "recording_id",
+    "wear_condition",
+    "session",
+    "trial",
+    "split_group",
+)
+REQUIRED_INSTANCE_MODEL_VISIBLE_FIELDS = (
+    "model_visible_duration",
+    "model_visible_time_coords",
 )
 
 REQUIRED_TASK_CARD_FIELDS = (
@@ -47,7 +61,356 @@ REQUIRED_TASK_CARD_FIELDS = (
     "sequence_adapter",
     "evaluation_unit",
     "split_group",
+    "instance_registration",
+    "model_visible_duration",
+    "model_visible_time_coords",
 )
+
+# ---------------------------------------------------------------------------
+# Standard instance registration fields and model-visible-input declaration
+# (z_notes/实验文档/01_研究方案与任务输入.md section 2.3)
+# ---------------------------------------------------------------------------
+def model_visible_information_block():
+    """Declare what temporal information the complete-field baseline sees.
+
+    Each entry is a boolean + description + source (not a bare assumption):
+    the complete-field baseline receives the true per-instance duration D_n as
+    a learned duration embedding, and receives no raw/relative time-coordinate
+    tensor or absolute timestamp.
+    """
+    return {
+        "model_visible_duration": {
+            "visible": True,
+            "type": "boolean_with_description_and_source",
+            "field": "duration_support_sec",
+            "description": "True native complete-sequence duration "
+                           "D_n = N_native * delta_t_n (seconds) is supplied "
+                           "to the complete-field baseline as an explicit "
+                           "model input: log1p(D_n) -> 2-layer MLP duration "
+                           "embedding concatenated with pooled temporal "
+                           "features (FullSequenceFeaturizer.use_duration=True "
+                           "by default; formal baseline --no_duration=False).",
+            "source": "DomainBed/domainbed/tactile_sequence_baseline.py:"
+                      "FullSequenceFeaturizer.forward/duration_embed; "
+                      "DomainBed/domainbed/scripts/"
+                      "run_tactile_sequence_formal_baseline.py:"
+                      "duration_input; DomainBed/domainbed/"
+                      "tactile_sequence_data.py:duration_support_sec",
+        },
+        "model_visible_time_coords": {
+            "visible": False,
+            "type": "boolean_with_description_and_source",
+            "raw_time_coordinates_input": False,
+            "relative_time_coordinates_input": False,
+            "absolute_timestamps_input": False,
+            "description": "Raw/normalized sample time coordinates, relative "
+                           "time indices and absolute timestamps (e.g. "
+                           "wall_time_day_s) are NOT passed as model inputs. "
+                           "The complete-field baseline receives only the "
+                           "fixed-T adapted sequence tensor [B,T,C,H,W] and "
+                           "the scalar duration D_n through the duration "
+                           "embedding.",
+            "source": "DomainBed/domainbed/tactile_sequence_baseline.py:"
+                      "FullSequenceFeaturizer.forward(x, duration_s); the "
+                      "dataset passes only X and scalar duration_s",
+        },
+    }
+
+
+def _dataset_registration_conventions(dataset: str) -> dict:
+    if dataset == "TactileSelfAction":
+        return {
+            "recording_id": "relative recording path under "
+                            "data/selfcollected/tactile_canonical_v31 "
+                            "(<date>/<subject>/<code>), derived from the "
+                            "session_manifest.csv path field; source_path "
+                            "retained on each instance",
+            "wear_condition": "subject_date:<subject>:<date> convention: "
+                              "self-collected subject and collection date "
+                              "(wear session) are confounded (one date per "
+                              "subject) and the physical wear condition/device "
+                              "is not separately recorded; this value is a "
+                              "documented subject+date proxy only",
+            "wear_condition_separately_recorded": False,
+            "wear_condition_convention": "subject_date",
+            "session": "original session_manifest.csv code field "
+                       "(e.g. S5011) preserved verbatim",
+            "trial": "original session_manifest.csv rep field (string) "
+                     "preserved verbatim; explicit not_recorded if absent",
+            "split_group": "instance_id (one complete aligned dual-foot "
+                           "session)",
+            "missing_value_policy": "unknown/missing values are recorded as "
+                                    "explicit not_recorded / "
+                                    "not_separately_recorded markers and "
+                                    "never fabricated",
+        }
+    if dataset == "TactileUnderPressureAction":
+        return {
+            "recording_id": "subject:sequence original processed_v1 "
+                            "sequence identifier; source_path retained",
+            "wear_condition": "not_recorded (processed_v1 metadata/index "
+                              "contains no wear-condition field; subject-level "
+                              "analysis only, no wear identifier fabricated)",
+            "wear_condition_separately_recorded": False,
+            "wear_condition_convention": "not_recorded_subject_level_only",
+            "session": "subject:<sequence base name> where a trailing "
+                       "-<digits> suffix (observed as -1/-2) is separated "
+                       "from the original sequence name; the original full "
+                       "sequence string is retained in recording_id/"
+                       "condition; official session/trial suffix semantics "
+                       "are pending confirmation",
+            "trial": "trailing -<digits> sequence-name suffix preserved "
+                     "verbatim when present; explicit not_recorded when no "
+                     "suffix is present (no trial index fabricated)",
+            "split_group": "instance_id (one complete processed_v1 sequence "
+                           "recording)",
+            "missing_value_policy": "unknown/missing values are recorded as "
+                                    "explicit not_recorded markers; suffix "
+                                    "semantics are not inferred beyond the "
+                                    "verbatim token",
+        }
+    return {
+        "recording_id": "relative path under data/moveport/extracted "
+                        "(<subject_number>/<condition>/ips_<suffix>.csv), "
+                        "retaining the original ips file name; source_path "
+                        "retained",
+        "wear_condition": "not_recorded (MovePort file/metadata naming "
+                          "contains no wear-condition field; subject-level "
+                          "analysis only, no wear identifier fabricated)",
+        "wear_condition_separately_recorded": False,
+        "wear_condition_convention": "not_recorded_subject_level_only",
+        "session": "subject:condition record identifier (directory-derived)",
+        "trial": "ips_<suffix>.csv filename suffix preserved verbatim "
+                 "(e.g. 1/2); explicit not_recorded if absent",
+        "split_group": "instance_id (one complete IPS trial file)",
+        "missing_value_policy": "unknown/missing values are recorded as "
+                                "explicit not_recorded markers and never "
+                                "fabricated",
+    }
+
+
+def instance_registration_block(dataset: str) -> dict:
+    if dataset not in DATASET_NAMES:
+        raise ValueError(f"Unknown dataset {dataset!r}")
+    conv = _dataset_registration_conventions(dataset)
+    return {
+        "schema": REGISTRATION_SCHEMA,
+        "dataset": dataset,
+        "required_fields": list(REQUIRED_INSTANCE_REGISTRATION_FIELDS),
+        "field_conventions": conv,
+        "missing_value_policy": conv.get("missing_value_policy"),
+        "note": "registration fields follow "
+                "z_notes/实验文档/01_研究方案与任务输入.md section 2.3; "
+                "values are grounded in recorded session_manifest/index/file "
+                "metadata and missing/unknown values are explicit markers",
+    }
+
+
+def _split_underpressure_sequence_suffix(sequence):
+    seq = str(sequence)
+    m = re.match(r"^(.*)-(\d+)$", seq)
+    if m:
+        return m.group(1), "-" + m.group(2)
+    return seq, None
+
+
+def _nonempty(v):
+    if v is None:
+        return None
+    s = str(v).strip()
+    return s if s != "" else None
+
+
+def registration_fields_from_record(record: dict, dataset: str | None = None):
+    """Return canonical registration fields for one instance record/metadata.
+
+    Works both on freshly enumerated records and on older metadata dicts that
+    pre-date the registration fields: values are derived from existing
+    recorded fields (condition/source_path/subject/etc.) and unknown values
+    become explicit ``not_recorded`` markers, never fabricated values.
+    """
+    rec = record or {}
+    ds = dataset or rec.get("dataset")
+    cond = rec.get("condition") if isinstance(rec.get("condition"), dict) \
+        else {}
+    subject = (_nonempty(rec.get("subject")) or
+               _nonempty(cond.get("subject")) or "not_recorded")
+    instance_id = _nonempty(rec.get("instance_id")) or "not_recorded"
+    split_group = _nonempty(rec.get("split_group")) or instance_id
+    out = {
+        "registration_schema": REGISTRATION_SCHEMA,
+        "split_group": split_group,
+    }
+    if ds == "TactileSelfAction":
+        date = _nonempty(rec.get("date")) or _nonempty(cond.get("date"))
+        code = _nonempty(rec.get("code")) or _nonempty(cond.get("code"))
+        rep = _nonempty(rec.get("rep")) or _nonempty(cond.get("rep"))
+        rec_id = _nonempty(rec.get("recording_id"))
+        if rec_id is None:
+            mrow = rec.get("manifest_row") if isinstance(
+                rec.get("manifest_row"), dict) else {}
+            path = _nonempty(mrow.get("path"))
+            if path and "tactile_canonical_v31/" in path:
+                rec_id = path.split("tactile_canonical_v31/")[-1]
+            elif date and subject and code:
+                rec_id = f"{date}/{subject}/{code}"
+            else:
+                sp = _nonempty(rec.get("source_path")) or _nonempty(
+                    rec.get("source_dir"))
+                if sp and "tactile_canonical_v31/" in sp:
+                    tail = sp.split("tactile_canonical_v31/")[-1]
+                    rec_id = tail.rsplit("/left.npz", 1)[0]
+                    rec_id = rec_id.rsplit("/right.npz", 1)[0]
+                else:
+                    rec_id = instance_id
+        out.update({
+            "recording_id": rec_id,
+            "wear_condition": (
+                _nonempty(rec.get("wear_condition")) or
+                (f"subject_date:{subject}:{date}" if date and
+                 subject != "not_recorded" else "not_recorded")),
+            "wear_condition_separately_recorded": bool(
+                rec.get("wear_condition_separately_recorded", False)),
+            "wear_condition_convention": (
+                _nonempty(rec.get("wear_condition_convention")) or
+                "subject_date"),
+            "wear_condition_basis": (
+                _nonempty(rec.get("wear_condition_basis")) or
+                "self-collected subject and collection date (wear session) "
+                "are confounded (one date per subject); physical wear "
+                "condition/device is not separately recorded, so "
+                "subject_date is an explicit recorded proxy only"),
+            "session": _nonempty(rec.get("session")) or code or
+            "not_recorded",
+            "session_basis": (_nonempty(rec.get("session_basis")) or
+                              "session_manifest.csv code field"),
+            "trial": _nonempty(rec.get("trial")) or rep or "not_recorded",
+            "trial_basis": (_nonempty(rec.get("trial_basis")) or
+                            "session_manifest.csv rep field (string); "
+                            "explicit not_recorded if absent"),
+            "recording_id_basis": (_nonempty(
+                rec.get("recording_id_basis")) or
+                "relative path under data/selfcollected/"
+                "tactile_canonical_v31 from session_manifest.csv "
+                "path/source; source_path retained"),
+        })
+        return out
+    if ds == "TactileUnderPressureAction":
+        seq = (_nonempty(rec.get("sequence")) or
+               _nonempty(cond.get("sequence")) or "not_recorded")
+        base, suffix = _split_underpressure_sequence_suffix(seq)
+        rec_id = _nonempty(rec.get("recording_id"))
+        if rec_id is None:
+            rec_id = (f"{subject}:{seq}" if seq != "not_recorded" and
+                      subject != "not_recorded" else
+                      (_nonempty(rec.get("source_path")) or instance_id))
+        session = _nonempty(rec.get("session"))
+        if session is None:
+            session = (f"{subject}:{base}" if base != "not_recorded" and
+                       subject != "not_recorded" else "not_recorded")
+        trial = _nonempty(rec.get("trial"))
+        if trial is None:
+            trial = suffix if suffix is not None else "not_recorded"
+        out.update({
+            "recording_id": rec_id,
+            "wear_condition": "not_recorded",
+            "wear_condition_separately_recorded": False,
+            "wear_condition_convention": "not_recorded_subject_level_only",
+            "wear_condition_basis": "processed_v1 metadata/index contains no "
+                                    "wear-condition field; subject-level "
+                                    "analysis only; no wear identifier "
+                                    "fabricated",
+            "session": session,
+            "session_basis": "subject:<sequence base name> with trailing "
+                             "-<digits> suffix separated from the original "
+                             "sequence name; original full sequence retained "
+                             "in recording_id/condition; official "
+                             "session/trial suffix semantics pending "
+                             "confirmation",
+            "trial": trial,
+            "trial_basis": "trailing -<digits> sequence-name suffix "
+                           "preserved verbatim when present; explicit "
+                           "not_recorded when absent (no trial index "
+                           "fabricated); official suffix semantics pending "
+                           "confirmation",
+            "recording_id_basis": "subject:sequence original processed_v1 "
+                                  "sequence identifier; source_path retained",
+        })
+        return out
+    if ds == "TactileMovePortAction":
+        cond_name = (_nonempty(rec.get("condition_name")) or
+                     _nonempty(cond.get("condition")) or "not_recorded")
+        fn = (_nonempty(rec.get("file")) or
+              _nonempty(cond.get("file")))
+        if fn is None:
+            sp = _nonempty(rec.get("source_path"))
+            fn = sp.rsplit("/", 1)[-1] if sp else None
+        suffix = (_nonempty(rec.get("suffix")) or
+                  _nonempty(cond.get("suffix")))
+        if suffix is None and fn:
+            m = re.match(r"^ips_(.*)\.csv$", fn)
+            suffix = m.group(1) if m else None
+        subj_num = rec.get("subject_number")
+        if subj_num is None and subject.startswith("S"):
+            digits = "".join(ch for ch in subject[1:] if ch.isdigit())
+            subj_num = digits or None
+        rec_id = _nonempty(rec.get("recording_id"))
+        if rec_id is None:
+            sp = _nonempty(rec.get("source_path"))
+            if sp and "moveport/extracted/" in sp:
+                rec_id = sp.split("moveport/extracted/")[-1]
+            elif subj_num is not None and cond_name != "not_recorded" and fn:
+                rec_id = f"{subj_num}/{cond_name}/{fn}"
+            else:
+                rec_id = instance_id
+        session = _nonempty(rec.get("session"))
+        if session is None:
+            session = (f"{subject}:{cond_name}" if
+                       subject != "not_recorded" and
+                       cond_name != "not_recorded" else "not_recorded")
+        trial = _nonempty(rec.get("trial"))
+        if trial is None:
+            trial = suffix if suffix is not None else "not_recorded"
+        out.update({
+            "recording_id": rec_id,
+            "wear_condition": "not_recorded",
+            "wear_condition_separately_recorded": False,
+            "wear_condition_convention": "not_recorded_subject_level_only",
+            "wear_condition_basis": "MovePort file/metadata naming contains "
+                                    "no wear-condition field; subject-level "
+                                    "analysis only; no wear identifier "
+                                    "fabricated",
+            "session": session,
+            "session_basis": "subject:condition directory-derived record "
+                             "identifier",
+            "trial": trial,
+            "trial_basis": "ips_<suffix>.csv filename suffix preserved "
+                           "verbatim (e.g. 1/2); explicit not_recorded if "
+                           "absent",
+            "recording_id_basis": "relative path under "
+                                  "data/moveport/extracted "
+                                  "(<subject_number>/<condition>/ips_<suffix>"
+                                  ".csv); source_path retained",
+        })
+        return out
+    out.update({
+        "recording_id": _nonempty(rec.get("recording_id")) or instance_id,
+        "wear_condition": _nonempty(rec.get("wear_condition")) or
+        "not_recorded",
+        "wear_condition_separately_recorded": bool(
+            rec.get("wear_condition_separately_recorded", False)),
+        "wear_condition_convention": _nonempty(
+            rec.get("wear_condition_convention")) or "not_recorded",
+        "wear_condition_basis": "dataset not specified in record; explicit "
+                                "not_recorded marker used when absent",
+        "session": _nonempty(rec.get("session")) or "not_recorded",
+        "session_basis": "not_derivable_without_dataset_specification",
+        "trial": _nonempty(rec.get("trial")) or "not_recorded",
+        "trial_basis": "not_derivable_without_dataset_specification",
+        "recording_id_basis": "explicit record field or instance_id fallback",
+    })
+    return out
+
 
 # ---------------------------------------------------------------------------
 # Self-collected labels (user-confirmed 2026-12-07)
@@ -905,6 +1268,9 @@ def build_task_card(dataset: str, project_root: str | None = None,
     card["boundary_verification_status"] = (
         "known_limitation_pending_manual_or_video_verification")
     card = _attach_freeze_metadata(card, dataset)
+    card["registration_schema"] = REGISTRATION_SCHEMA
+    card["instance_registration"] = instance_registration_block(dataset)
+    card.update(model_visible_information_block())
     return card
 
 
@@ -939,6 +1305,33 @@ def validate_task_card(card: dict) -> dict:
             errors.append("default target_T must be 1024 for first version")
         if "axis=0" not in str(ia.get("first_version_method", "")):
             errors.append("sequence_adapter method must resample axis=0")
+    ir = card.get("instance_registration")
+    if not isinstance(ir, dict):
+        errors.append("instance_registration must be a dict")
+    else:
+        if ir.get("schema") != REGISTRATION_SCHEMA:
+            errors.append(
+                f"instance_registration schema mismatch: {ir.get('schema')!r}")
+        conv = ir.get("field_conventions")
+        if not isinstance(conv, dict):
+            errors.append("instance_registration missing field_conventions")
+        else:
+            for f in REQUIRED_INSTANCE_REGISTRATION_FIELDS:
+                if f not in conv or not conv.get(f):
+                    errors.append(
+                        f"instance_registration missing convention for {f}")
+    for mv in REQUIRED_INSTANCE_MODEL_VISIBLE_FIELDS:
+        b = card.get(mv)
+        if not isinstance(b, dict):
+            errors.append(f"{mv} must be a dict with visible/description/"
+                          f"source")
+            continue
+        if not isinstance(b.get("visible"), bool):
+            errors.append(f"{mv}.visible must be boolean")
+        if not str(b.get("description", "")).strip():
+            errors.append(f"{mv} requires non-empty description")
+        if not str(b.get("source", "")).strip():
+            errors.append(f"{mv} requires non-empty source")
     if card.get("dataset", "").startswith("Tactile") and \
             card.get("task_version") == TASK_VERSION:
         if card.get("status") == "draft_pending_user_confirmation" and \

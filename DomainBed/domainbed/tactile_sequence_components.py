@@ -18,9 +18,9 @@ from collections import OrderedDict
 
 import numpy as np
 
-from domainbed import tactile_components as TC
-from domainbed import tactile_treatments as TT
 from domainbed import tactile_sequence_data as SD
+from domainbed import tactile_sequence_physics as TC
+from domainbed import tactile_sequence_treatments as TT
 
 # Representative set covering the five physical groups and all output
 # structure types (spatiotemporal continuous, time curve continuous, binary

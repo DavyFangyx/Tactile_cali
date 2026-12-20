@@ -20,8 +20,8 @@ import numpy as np
 
 from domainbed import tactile_sequence_specs as SPECS
 
-SPLIT_SCHEMA = "tactile_full_sequence_instance_split/v1"
-SPLIT_VERSION = 2
+SPLIT_SCHEMA = "tactile_full_sequence_instance_split/v2"
+SPLIT_VERSION = 3
 LEGACY_SPLIT_INCOMPATIBLE = True
 
 
@@ -214,16 +214,36 @@ def build_sequence_split_spec(dataset: str, records, *,
         raise ValueError(f"{dataset}: duplicate instance_id {dups[:5]}")
     subjects = sorted({str(r.get("subject")) for r in records},
                       key=_subject_key)
+    model_visible = SPECS.model_visible_information_block()
     instances_meta = []
     for i, r in enumerate(records):
+        reg = SPECS.registration_fields_from_record(r, dataset)
         instances_meta.append({
             "global_index": int(i),
             "instance_id": str(r.get("instance_id")),
-            "split_group": str(r.get("split_group", r.get("instance_id"))),
+            "split_group": str(reg.get("split_group",
+                                       r.get("split_group",
+                                             r.get("instance_id")))),
             "subject": str(r.get("subject")),
             "label": int(r.get("label", r.get("class_index", -1))),
             "class_name": str(r.get("class_name")),
             "class_key": str(r.get("class_key")),
+            "registration_schema": reg.get("registration_schema"),
+            "recording_id": reg.get("recording_id"),
+            "wear_condition": reg.get("wear_condition"),
+            "session": reg.get("session"),
+            "trial": reg.get("trial"),
+            "wear_condition_separately_recorded": reg.get(
+                "wear_condition_separately_recorded"),
+            "wear_condition_convention": reg.get("wear_condition_convention"),
+            "wear_condition_basis": reg.get("wear_condition_basis"),
+            "recording_id_basis": reg.get("recording_id_basis"),
+            "session_basis": reg.get("session_basis"),
+            "trial_basis": reg.get("trial_basis"),
+            "model_visible_duration": bool(
+                model_visible["model_visible_duration"]["visible"]),
+            "model_visible_time_coords": bool(
+                model_visible["model_visible_time_coords"]["visible"]),
         })
     if protocol not in ("leave_one_subject_out", "session_fold"):
         raise ValueError(f"Unsupported protocol {protocol!r}")
@@ -385,6 +405,11 @@ def build_sequence_split_spec(dataset: str, records, *,
         "version": SPLIT_VERSION,
         "task_id": card.get("task_id"),
         "task_version": str(task_version),
+        "registration_schema": SPECS.REGISTRATION_SCHEMA,
+        "required_instance_registration_fields": list(
+            SPECS.REQUIRED_INSTANCE_REGISTRATION_FIELDS),
+        "instance_registration": SPECS.instance_registration_block(dataset),
+        **model_visible,
         "task_card_path": resolved_card_path,
         "task_card_sha256": card_hash,
         "dataset": str(dataset),
@@ -435,9 +460,24 @@ def validate_sequence_split_spec(spec: dict, records=None,
                       f"{SPLIT_VERSION}")
     for req in ("task_id", "task_version", "task_card_sha256", "dataset",
                 "protocol", "split_group", "instances", "folds",
+                "registration_schema",
+                "required_instance_registration_fields",
+                "instance_registration", "model_visible_duration",
+                "model_visible_time_coords",
                 "old_window_split_compatible"):
         if req not in spec:
             errors.append(f"missing required split field: {req}")
+    if spec.get("registration_schema") != SPECS.REGISTRATION_SCHEMA:
+        errors.append(
+            f"split registration_schema mismatch: "
+            f"{spec.get('registration_schema')!r}")
+    for mv in ("model_visible_duration", "model_visible_time_coords"):
+        b = spec.get(mv)
+        if not isinstance(b, dict) or not isinstance(b.get("visible"), bool) \
+                or not str(b.get("description", "")).strip() \
+                or not str(b.get("source", "")).strip():
+            errors.append(f"split {mv} must include boolean visible, "
+                          f"description and source")
     if spec.get("old_window_split_compatible") is not False:
         errors.append("old_window_split_compatible must be False")
     if verify_hash:
@@ -496,6 +536,18 @@ def validate_sequence_split_spec(spec: dict, records=None,
                     errors.append(f"row {gi} field split_group mismatch")
                 if str(r.get("subject")) != str(x.get("subject")):
                     errors.append(f"row {gi} field subject mismatch")
+                reg_r = SPECS.registration_fields_from_record(
+                    r, spec.get("dataset"))
+                for field in SPECS.REQUIRED_INSTANCE_REGISTRATION_FIELDS:
+                    if field == "split_group":
+                        rv = str(reg_r.get(
+                            field, r.get(field, r.get("instance_id"))))
+                    else:
+                        rv = str(r.get(field, reg_r.get(field)))
+                    if rv != str(x.get(field)):
+                        errors.append(
+                            f"row {gi} field {field} mismatch: "
+                            f"record={rv!r} vs split={x.get(field)!r}")
                 if "label" in r or "class_index" in r:
                     rl = int(r.get("label", r.get("class_index")))
                     if rl != int(x.get("label")):
@@ -670,6 +722,22 @@ def validate_split_against_cache(spec: dict, cache) -> dict:
             errors.append(
                 f"manifest field {field} mismatch: split={spec_v!r} "
                 f"cache_manifest={cache_manifest_v!r}")
+    if str(spec.get("registration_schema")) != str(
+            manifest.get("registration_schema")) or \
+            str(manifest.get("registration_schema")) != \
+            SPECS.REGISTRATION_SCHEMA:
+        errors.append(
+            f"registration_schema mismatch: split="
+            f"{spec.get('registration_schema')!r} cache_manifest="
+            f"{manifest.get('registration_schema')!r}")
+    for mv in ("model_visible_duration", "model_visible_time_coords"):
+        sb = spec.get(mv) if isinstance(spec.get(mv), dict) else {}
+        cb = manifest.get(mv) if isinstance(manifest.get(mv), dict) else {}
+        if sb.get("visible") is not cb.get("visible") or \
+                not isinstance(cb.get("visible"), bool):
+            errors.append(
+                f"{mv} split/cache manifest mismatch: "
+                f"split={sb.get('visible')!r} manifest={cb.get('visible')!r}")
     # cache object task_version consistency
     cache_tv = getattr(cache, "task_version", None)
     if cache_tv is None or str(cache_tv) != str(spec.get("task_version")):
@@ -710,13 +778,15 @@ def validate_split_against_cache(spec: dict, cache) -> dict:
         errors.append(
             f"n_instances mismatch: split={n_spec} cache_rows={n_cache} "
             f"manifest={n_manifest}")
-    required_meta = ("instance_id", "subject", "y", "class_name")
+    required_meta = ("instance_id", "subject", "y", "class_name",
+                     "recording_id", "wear_condition", "session", "trial")
     missing_meta = [k for k in required_meta if k not in meta]
     if missing_meta:
         errors.append(f"cache meta.npz missing required arrays {missing_meta}")
         _raise_binding_errors(errors)
     for k in ("instance_id", "subject", "y", "class_name", "label",
-              "split_group", "class_key"):
+              "split_group", "class_key", "recording_id", "wear_condition",
+              "session", "trial"):
         if k in meta:
             try:
                 if int(len(meta[k])) != n_cache:
@@ -726,7 +796,9 @@ def validate_split_against_cache(spec: dict, cache) -> dict:
             except TypeError:
                 errors.append(f"cache meta array {k} is not 1-D")
     bad_meta_len = [k for k in ("instance_id", "subject", "y", "class_name",
-                                "label", "split_group", "class_key")
+                                "label", "split_group", "class_key",
+                                "recording_id", "wear_condition", "session",
+                                "trial")
                     if k in meta and len(meta[k]) != n_cache]
     if bad_meta_len:
         _raise_binding_errors(errors)
@@ -743,6 +815,10 @@ def validate_split_against_cache(spec: dict, cache) -> dict:
     actual_y = [int(x) for x in meta["y"]]
     actual_split_groups = ([str(x) for x in meta["split_group"]]
                            if "split_group" in meta else actual_ids)
+    actual_registration = {
+        f: [str(x) for x in meta[f]]
+        for f in ("recording_id", "wear_condition", "session", "trial")
+    }
     for i in range(min(n_cache, len(actual_ids), len(actual_y),
                        len(actual_class_names), len(actual_subjects))):
         if classes_spec and actual_class_names[i] not in classes_spec:
@@ -817,6 +893,27 @@ def validate_split_against_cache(spec: dict, cache) -> dict:
                 f"instances row global_index={gi}: field split_group "
                 f"mismatch: split={x.get('split_group')!r} "
                 f"cache_actual={actual_split_groups[gi]!r}")
+        if str(x.get("registration_schema")) != \
+                SPECS.REGISTRATION_SCHEMA:
+            errors.append(
+                f"instances row global_index={gi}: registration_schema "
+                f"mismatch: split={x.get('registration_schema')!r} "
+                f"expected={SPECS.REGISTRATION_SCHEMA!r}")
+        for field, actual_arr in actual_registration.items():
+            if str(x.get(field)) != actual_arr[gi]:
+                errors.append(
+                    f"instances row global_index={gi}: field {field} "
+                    f"mismatch: split={x.get(field)!r} "
+                    f"cache_actual={actual_arr[gi]!r}")
+        for field in ("model_visible_duration", "model_visible_time_coords"):
+            expected_bool = bool(
+                (manifest.get(field) or {}).get("visible", False))
+            if not isinstance(x.get(field), bool) or \
+                    bool(x.get(field)) != expected_bool:
+                errors.append(
+                    f"instances row global_index={gi}: field {field} "
+                    f"mismatch: split={x.get(field)!r} "
+                    f"expected={expected_bool!r}")
     # 5) fold-by-fold binding
     protocol = str(spec.get("protocol"))
     fold_summaries = []
@@ -1040,6 +1137,14 @@ def validate_split_against_cache(spec: dict, cache) -> dict:
         "row_level_binding_verified": True,
         "held_out_identity_verified": True,
         "instance_id_order_verified": True,
+        "registration_fields_verified": True,
+        "registration_schema": SPECS.REGISTRATION_SCHEMA,
+        "model_visible_duration_visible": bool(
+            (manifest.get("model_visible_duration") or {}).get(
+                "visible", False)),
+        "model_visible_time_coords_visible": bool(
+            (manifest.get("model_visible_time_coords") or {}).get(
+                "visible", False)),
     }
 
 
