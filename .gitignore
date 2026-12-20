@@ -48,3 +48,8 @@ pipeline/tactile_pipeline/evidence/
 *.log
 *.tmp
 .DS_Store
+
+# --- Temporary / archived working artifacts ---
+tmp/
+旧实验归档/
+*.jsonl
