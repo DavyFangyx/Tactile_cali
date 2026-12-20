@@ -1,0 +1,2150 @@
+{
+  "schema_version": "tactile.pressure_time_index.v1",
+  "target_time_domain": "date_seconds_of_day",
+  "reconstruction_formula": "target_wall_time_s[i] = first_frame_wall_s + frame_id[i] / fps",
+  "clock_anchor_camera": 3,
+  "sessions": {
+    "S5011": {
+      "pressure_relpath": "pressure/20260804/S5/S5011/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 69738.435,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S5012": {
+      "pressure_relpath": "pressure/20260804/S5/S5012/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam4",
+      "fps": 40.0,
+      "first_frame_wall_s": 69795.503,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S5013": {
+      "pressure_relpath": "pressure/20260804/S5/S5013/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 69853.708,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S5031": {
+      "pressure_relpath": "pressure/20260804/S5/S5031/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 70283.016,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S5033": {
+      "pressure_relpath": "pressure/20260804/S5/S5033/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam1",
+      "fps": 40.0,
+      "first_frame_wall_s": 70464.137,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S5061": {
+      "pressure_relpath": "pressure/20260804/S5/S5061/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 70833.401,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S5062": {
+      "pressure_relpath": "pressure/20260804/S5/S5062/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 70868.074,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S5063": {
+      "pressure_relpath": "pressure/20260804/S5/S5063/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 70906.316,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S5071": {
+      "pressure_relpath": "pressure/20260804/S5/S5071/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam1",
+      "fps": 40.0,
+      "first_frame_wall_s": 70957.333,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S5072": {
+      "pressure_relpath": "pressure/20260804/S5/S5072/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 70979.047,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S5073": {
+      "pressure_relpath": "pressure/20260804/S5/S5073/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 71000.797,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S5081": {
+      "pressure_relpath": "pressure/20260804/S5/S5081/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 71389.894,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S5091": {
+      "pressure_relpath": "pressure/20260804/S5/S5091/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam1",
+      "fps": 40.0,
+      "first_frame_wall_s": 71519.143,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S5092": {
+      "pressure_relpath": "pressure/20260804/S5/S5092/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 71582.942,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S5093": {
+      "pressure_relpath": "pressure/20260804/S5/S5093/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam4",
+      "fps": 40.0,
+      "first_frame_wall_s": 71634.339,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S5101": {
+      "pressure_relpath": "pressure/20260804/S5/S5101/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 71828.875,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S5102": {
+      "pressure_relpath": "pressure/20260804/S5/S5102/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 71874.405,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S5103": {
+      "pressure_relpath": "pressure/20260804/S5/S5103/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 71915.054,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S5111": {
+      "pressure_relpath": "pressure/20260804/S5/S5111/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam1",
+      "fps": 40.0,
+      "first_frame_wall_s": 71965.955,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S5112": {
+      "pressure_relpath": "pressure/20260804/S5/S5112/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam1",
+      "fps": 40.0,
+      "first_frame_wall_s": 72005.621,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          2,
+          0
+        ]
+      }
+    },
+    "S5113": {
+      "pressure_relpath": "pressure/20260804/S5/S5113/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 72072.059,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S6011": {
+      "pressure_relpath": "pressure/20260804/S6/S6011/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 72581.477,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S6012": {
+      "pressure_relpath": "pressure/20260804/S6/S6012/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 72620.04,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S6013": {
+      "pressure_relpath": "pressure/20260804/S6/S6013/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam2",
+      "fps": 40.0,
+      "first_frame_wall_s": 72650.157,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S6021": {
+      "pressure_relpath": "pressure/20260804/S6/S6021/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 72718.226,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S6022": {
+      "pressure_relpath": "pressure/20260804/S6/S6022/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 72760.321,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S6023": {
+      "pressure_relpath": "pressure/20260804/S6/S6023/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 72800.668,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S6031": {
+      "pressure_relpath": "pressure/20260804/S6/S6031/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam1",
+      "fps": 40.0,
+      "first_frame_wall_s": 72859.591,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S6041": {
+      "pressure_relpath": "pressure/20260804/S6/S6041/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 73059.838,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S6061": {
+      "pressure_relpath": "pressure/20260804/S6/S6061/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 75496.314,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S6062": {
+      "pressure_relpath": "pressure/20260804/S6/S6062/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 75525.131,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          2,
+          0
+        ]
+      }
+    },
+    "S6063": {
+      "pressure_relpath": "pressure/20260804/S6/S6063/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 75561.975,
+      "source_span": {
+        "left": [
+          2,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S6071": {
+      "pressure_relpath": "pressure/20260804/S6/S6071/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 75595.646,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S6073": {
+      "pressure_relpath": "pressure/20260804/S6/S6073/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 75633.237,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S6091": {
+      "pressure_relpath": "pressure/20260804/S6/S6091/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam2",
+      "fps": 40.0,
+      "first_frame_wall_s": 75857.706,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S6092": {
+      "pressure_relpath": "pressure/20260804/S6/S6092/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam2",
+      "fps": 40.0,
+      "first_frame_wall_s": 75922.621,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S6093": {
+      "pressure_relpath": "pressure/20260804/S6/S6093/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 75985.439,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S6102": {
+      "pressure_relpath": "pressure/20260804/S6/S6102/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 76091.906,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S6103": {
+      "pressure_relpath": "pressure/20260804/S6/S6103/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 76132.0,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S6112": {
+      "pressure_relpath": "pressure/20260804/S6/S6112/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 76273.099,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S6113": {
+      "pressure_relpath": "pressure/20260804/S6/S6113/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam2",
+      "fps": 40.0,
+      "first_frame_wall_s": 76309.28,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S7011": {
+      "pressure_relpath": "pressure/20260804/S7/S7011/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 77055.732,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S7012": {
+      "pressure_relpath": "pressure/20260804/S7/S7012/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam2",
+      "fps": 40.0,
+      "first_frame_wall_s": 77093.811,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S7013": {
+      "pressure_relpath": "pressure/20260804/S7/S7013/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam2",
+      "fps": 40.0,
+      "first_frame_wall_s": 77136.853,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S7023": {
+      "pressure_relpath": "pressure/20260804/S7/S7023/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 77295.366,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S7031": {
+      "pressure_relpath": "pressure/20260804/S7/S7031/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 77372.859,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S7032": {
+      "pressure_relpath": "pressure/20260804/S7/S7032/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 77417.128,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S7033": {
+      "pressure_relpath": "pressure/20260804/S7/S7033/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 77463.244,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S7053": {
+      "pressure_relpath": "pressure/20260804/S7/S7053/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam1",
+      "fps": 40.0,
+      "first_frame_wall_s": 77725.492,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S7061": {
+      "pressure_relpath": "pressure/20260804/S7/S7061/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 77773.485,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S7062": {
+      "pressure_relpath": "pressure/20260804/S7/S7062/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 77811.614,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S7063": {
+      "pressure_relpath": "pressure/20260804/S7/S7063/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 77854.402,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          0,
+          12
+        ]
+      }
+    },
+    "S8011": {
+      "pressure_relpath": "pressure/20260807/S8/S8011/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam1",
+      "fps": 40.0,
+      "first_frame_wall_s": 60894.306,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S8012": {
+      "pressure_relpath": "pressure/20260807/S8/S8012/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 60936.172,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S8013": {
+      "pressure_relpath": "pressure/20260807/S8/S8013/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 60973.651,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S8021": {
+      "pressure_relpath": "pressure/20260807/S8/S8021/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam2",
+      "fps": 40.0,
+      "first_frame_wall_s": 61135.917,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S8023": {
+      "pressure_relpath": "pressure/20260807/S8/S8023/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam1",
+      "fps": 40.0,
+      "first_frame_wall_s": 61198.974,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S8032": {
+      "pressure_relpath": "pressure/20260807/S8/S8032/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 61296.225,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          2,
+          0
+        ]
+      }
+    },
+    "S8053": {
+      "pressure_relpath": "pressure/20260807/S8/S8053/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 61652.693,
+      "source_span": {
+        "left": [
+          0,
+          4
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S8062": {
+      "pressure_relpath": "pressure/20260807/S8/S8062/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 61730.435,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S8063": {
+      "pressure_relpath": "pressure/20260807/S8/S8063/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 61759.166,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S10101": {
+      "pressure_relpath": "pressure/20260808/S10/S10101/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 52376.726,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S10102": {
+      "pressure_relpath": "pressure/20260808/S10/S10102/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 52418.737,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S10103": {
+      "pressure_relpath": "pressure/20260808/S10/S10103/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam1",
+      "fps": 40.0,
+      "first_frame_wall_s": 52457.484,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S10111": {
+      "pressure_relpath": "pressure/20260808/S10/S10111/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 52500.501,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S10112": {
+      "pressure_relpath": "pressure/20260808/S10/S10112/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 52537.031,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S10113": {
+      "pressure_relpath": "pressure/20260808/S10/S10113/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam1",
+      "fps": 40.0,
+      "first_frame_wall_s": 52574.388,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S11011": {
+      "pressure_relpath": "pressure/20260808/S11/S11011/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 53534.383,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S11022": {
+      "pressure_relpath": "pressure/20260808/S11/S11022/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 53769.878,
+      "source_span": {
+        "left": [
+          2,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S11023": {
+      "pressure_relpath": "pressure/20260808/S11/S11023/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 53883.369,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S11031": {
+      "pressure_relpath": "pressure/20260808/S11/S11031/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 53920.334,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S11032": {
+      "pressure_relpath": "pressure/20260808/S11/S11032/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 53965.428,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S11053": {
+      "pressure_relpath": "pressure/20260808/S11/S11053/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam1",
+      "fps": 40.0,
+      "first_frame_wall_s": 54277.046,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S11061": {
+      "pressure_relpath": "pressure/20260808/S11/S11061/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 54316.528,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S11062": {
+      "pressure_relpath": "pressure/20260808/S11/S11062/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 54343.727,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S11063": {
+      "pressure_relpath": "pressure/20260808/S11/S11063/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam2",
+      "fps": 40.0,
+      "first_frame_wall_s": 54375.262,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S11091": {
+      "pressure_relpath": "pressure/20260808/S11/S11091/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam2",
+      "fps": 40.0,
+      "first_frame_wall_s": 54588.324,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S11093": {
+      "pressure_relpath": "pressure/20260808/S11/S11093/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 54684.613,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S11101": {
+      "pressure_relpath": "pressure/20260808/S11/S11101/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam1",
+      "fps": 40.0,
+      "first_frame_wall_s": 54784.424,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S11102": {
+      "pressure_relpath": "pressure/20260808/S11/S11102/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 54865.026,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S11103": {
+      "pressure_relpath": "pressure/20260808/S11/S11103/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam4",
+      "fps": 40.0,
+      "first_frame_wall_s": 54907.064,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S11111": {
+      "pressure_relpath": "pressure/20260808/S11/S11111/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 54983.072,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S11113": {
+      "pressure_relpath": "pressure/20260808/S11/S11113/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam4",
+      "fps": 40.0,
+      "first_frame_wall_s": 55043.784,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S12011": {
+      "pressure_relpath": "pressure/20260808/S12/S12011/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam2",
+      "fps": 40.0,
+      "first_frame_wall_s": 59387.697,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S12012": {
+      "pressure_relpath": "pressure/20260808/S12/S12012/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 59437.731,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S12013": {
+      "pressure_relpath": "pressure/20260808/S12/S12013/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 59478.867,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S12021": {
+      "pressure_relpath": "pressure/20260808/S12/S12021/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam1",
+      "fps": 40.0,
+      "first_frame_wall_s": 59753.934,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S12042": {
+      "pressure_relpath": "pressure/20260808/S12/S12042/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam4",
+      "fps": 40.0,
+      "first_frame_wall_s": 60223.745,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S12061": {
+      "pressure_relpath": "pressure/20260808/S12/S12061/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam1",
+      "fps": 40.0,
+      "first_frame_wall_s": 60431.449,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S12062": {
+      "pressure_relpath": "pressure/20260808/S12/S12062/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam2",
+      "fps": 40.0,
+      "first_frame_wall_s": 60456.447,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S12073": {
+      "pressure_relpath": "pressure/20260808/S12/S12073/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 60550.032,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S12103": {
+      "pressure_relpath": "pressure/20260808/S12/S12103/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 60992.006,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S12113": {
+      "pressure_relpath": "pressure/20260808/S12/S12113/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 61104.75,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S13011": {
+      "pressure_relpath": "pressure/20260810/S13/S13011/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 75313.956,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S13013": {
+      "pressure_relpath": "pressure/20260810/S13/S13013/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam2",
+      "fps": 40.0,
+      "first_frame_wall_s": 75393.857,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S13023": {
+      "pressure_relpath": "pressure/20260810/S13/S13023/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 75529.108,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S13062": {
+      "pressure_relpath": "pressure/20260810/S13/S13062/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 76139.246,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S13071": {
+      "pressure_relpath": "pressure/20260810/S13/S13071/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam1",
+      "fps": 40.0,
+      "first_frame_wall_s": 76235.447,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S13072": {
+      "pressure_relpath": "pressure/20260810/S13/S13072/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 76259.489,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S13073": {
+      "pressure_relpath": "pressure/20260810/S13/S13073/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 76282.833,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S13082": {
+      "pressure_relpath": "pressure/20260810/S13/S13082/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam1",
+      "fps": 40.0,
+      "first_frame_wall_s": 76379.673,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S13092": {
+      "pressure_relpath": "pressure/20260810/S13/S13092/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 76515.041,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S13093": {
+      "pressure_relpath": "pressure/20260810/S13/S13093/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 76562.044,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S13101": {
+      "pressure_relpath": "pressure/20260810/S13/S13101/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 76620.185,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S13112": {
+      "pressure_relpath": "pressure/20260810/S13/S13112/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 76787.063,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S13113": {
+      "pressure_relpath": "pressure/20260810/S13/S13113/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam1",
+      "fps": 40.0,
+      "first_frame_wall_s": 76826.914,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S14011": {
+      "pressure_relpath": "pressure/20260810/S14/S14011/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam1",
+      "fps": 40.0,
+      "first_frame_wall_s": 77919.577,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S14012": {
+      "pressure_relpath": "pressure/20260810/S14/S14012/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 77963.583,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          2,
+          0
+        ]
+      }
+    },
+    "S14013": {
+      "pressure_relpath": "pressure/20260810/S14/S14013/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam4",
+      "fps": 40.0,
+      "first_frame_wall_s": 78006.807,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S14022": {
+      "pressure_relpath": "pressure/20260810/S14/S14022/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 78089.003,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S14033": {
+      "pressure_relpath": "pressure/20260810/S14/S14033/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam4",
+      "fps": 40.0,
+      "first_frame_wall_s": 78336.241,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S14071": {
+      "pressure_relpath": "pressure/20260810/S14/S14071/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam1",
+      "fps": 40.0,
+      "first_frame_wall_s": 78729.286,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S14072": {
+      "pressure_relpath": "pressure/20260810/S14/S14072/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 78748.903,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S14073": {
+      "pressure_relpath": "pressure/20260810/S14/S14073/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 78773.704,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S14091": {
+      "pressure_relpath": "pressure/20260810/S14/S14091/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 78895.099,
+      "source_span": {
+        "left": [
+          1,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S14092": {
+      "pressure_relpath": "pressure/20260810/S14/S14092/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 78941.158,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S14093": {
+      "pressure_relpath": "pressure/20260810/S14/S14093/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam3",
+      "fps": 40.0,
+      "first_frame_wall_s": 78992.899,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          1,
+          0
+        ]
+      }
+    },
+    "S14111": {
+      "pressure_relpath": "pressure/20260810/S14/S14111/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam4",
+      "fps": 40.0,
+      "first_frame_wall_s": 79303.525,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    },
+    "S14112": {
+      "pressure_relpath": "pressure/20260810/S14/S14112/pressure_48.npz",
+      "time_basis_status": "resolved",
+      "trustworthy": true,
+      "selected_camera": "cam1",
+      "fps": 40.0,
+      "first_frame_wall_s": 79341.064,
+      "source_span": {
+        "left": [
+          0,
+          0
+        ],
+        "right": [
+          0,
+          0
+        ]
+      }
+    }
+  }
+}

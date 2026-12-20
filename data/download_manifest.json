@@ -1,0 +1,378 @@
+{
+  "created": "2026-12-04",
+  "project": "tauch_cali",
+  "operator": "claude-tauch-cali-tauch-cali-2",
+  "datasets": {
+    "moveport": {
+      "title": "MovePort: Multimodal Dataset of EMG, IMU, MoCap, and Insole Pressure for Analyzing Abnormal Movements and Postures in Rehabilitation Training",
+      "paper": "IEEE Trans. Neural Syst. Rehabil. Eng., vol. 32, 2024; DOI 10.1109/TNSRE.2024.3429637",
+      "modalities": "16 EMG (2000 Hz), 6 IMU (100 Hz), 230 insole-pressure sensors/foot (60 Hz), 26-sensor Qualisys MoCap (100 Hz)",
+      "subjects": "24 healthy + 1 spastic-paraplegia pathological; ~25 total",
+      "source": "https://doi.org/10.6084/m9.figshare.25202183.v1 (figshare article 25202183)",
+      "code": "https://github.com/Open-EXG/MovePort (formerly Open-EMG/MovePortToolbox)",
+      "status": "complete",
+      "block_reason": "(resolved) figshare.com IP-blocked directly; reachable via local proxy",
+      "size_note": "actual total 4,426,623,307 bytes (4.43 GB); 26 files = 25 subject zips + readme.txt",
+      "recommendation": "download from a machine with a non-blocked egress IP (user's own machine or another server), then rsync into datasets/moveport/.",
+      "acceleration": "via local proxy http://127.0.0.1:10809 (~157 KB/s single-stream; figshare direct was IP-blocked 403)",
+      "files": [
+        {
+          "name": "1.zip",
+          "bytes": 167032068,
+          "md5": "97a887f5e7c408b7a6d24991e926c148",
+          "url": "https://ndownloader.figshare.com/files/46577461",
+          "status": "complete"
+        },
+        {
+          "name": "2.zip",
+          "bytes": 194547768,
+          "md5": "9e3d9c8672df9f07fd53d4111db82083",
+          "url": "https://ndownloader.figshare.com/files/46577464",
+          "status": "complete"
+        },
+        {
+          "name": "3.zip",
+          "bytes": 160379490,
+          "md5": "502b3e31f15230b754b99dd1cab8efe1",
+          "url": "https://ndownloader.figshare.com/files/46577467",
+          "status": "complete"
+        },
+        {
+          "name": "4.zip",
+          "bytes": 219771019,
+          "md5": "4f0a99fba6d52715e5c0ce738d595606",
+          "url": "https://ndownloader.figshare.com/files/46577473",
+          "status": "complete"
+        },
+        {
+          "name": "5.zip",
+          "bytes": 196725027,
+          "md5": "c89a5d70c064f22c1c2fe7fb24a03bf2",
+          "url": "https://ndownloader.figshare.com/files/46577476",
+          "status": "complete"
+        },
+        {
+          "name": "6.zip",
+          "bytes": 219514286,
+          "md5": "918c6c21b6e73af5e1da5d971008a98a",
+          "url": "https://ndownloader.figshare.com/files/46577479",
+          "status": "complete"
+        },
+        {
+          "name": "7.zip",
+          "bytes": 179947048,
+          "md5": "4ec64d518c301900639246a36418e823",
+          "url": "https://ndownloader.figshare.com/files/46577482",
+          "status": "complete"
+        },
+        {
+          "name": "8.zip",
+          "bytes": 177609530,
+          "md5": "d4997b3561a3f8e652863242a7a894b3",
+          "url": "https://ndownloader.figshare.com/files/46577485",
+          "status": "complete"
+        },
+        {
+          "name": "9.zip",
+          "bytes": 151142968,
+          "md5": "df08560b5e7f292be3e6d90d3445b57f",
+          "url": "https://ndownloader.figshare.com/files/46577488",
+          "status": "complete"
+        },
+        {
+          "name": "10.zip",
+          "bytes": 212591226,
+          "md5": "002b788d85f1702939ced6cabb5f87c1",
+          "url": "https://ndownloader.figshare.com/files/46577503",
+          "status": "complete"
+        },
+        {
+          "name": "11.zip",
+          "bytes": 197349823,
+          "md5": "16b2682f488d72efc5cfee75ac7f9490",
+          "url": "https://ndownloader.figshare.com/files/46577611",
+          "status": "complete"
+        },
+        {
+          "name": "13.zip",
+          "bytes": 208342704,
+          "md5": "ca57514fa94d92bc1519c079fae366f7",
+          "url": "https://ndownloader.figshare.com/files/46577617",
+          "status": "complete"
+        },
+        {
+          "name": "14.zip",
+          "bytes": 206858226,
+          "md5": "d3a1a106b1ddec4b4733cdee18e5036e",
+          "url": "https://ndownloader.figshare.com/files/46577623",
+          "status": "complete"
+        },
+        {
+          "name": "15.zip",
+          "bytes": 209939586,
+          "md5": "89476b7bdbde58fd9bdb143433cfde8d",
+          "url": "https://ndownloader.figshare.com/files/46577626",
+          "status": "complete"
+        },
+        {
+          "name": "16.zip",
+          "bytes": 196509224,
+          "md5": "dcd84c313b00c435e8dc884952758868",
+          "url": "https://ndownloader.figshare.com/files/46577629",
+          "status": "complete"
+        },
+        {
+          "name": "17.zip",
+          "bytes": 209346035,
+          "md5": "021c32d36f078f0872bd1d834aa0681e",
+          "url": "https://ndownloader.figshare.com/files/46577632",
+          "status": "complete"
+        },
+        {
+          "name": "18.zip",
+          "bytes": 184379906,
+          "md5": "f2d15c6c993ba29b32a2f17d971341fd",
+          "url": "https://ndownloader.figshare.com/files/46577635",
+          "status": "complete"
+        },
+        {
+          "name": "19.zip",
+          "bytes": 177519854,
+          "md5": "f6d50689dd0f150fe24cf8b6af0b297e",
+          "url": "https://ndownloader.figshare.com/files/46577638",
+          "status": "complete"
+        },
+        {
+          "name": "20.zip",
+          "bytes": 123218062,
+          "md5": "7b76a261c061d79d758d587315b73ad3",
+          "url": "https://ndownloader.figshare.com/files/46577641",
+          "status": "complete"
+        },
+        {
+          "name": "12.zip",
+          "bytes": 226705970,
+          "md5": "9068f3212caefe39b5e3610c1834cadb",
+          "url": "https://ndownloader.figshare.com/files/46577647",
+          "status": "complete"
+        },
+        {
+          "name": "21.zip",
+          "bytes": 128145621,
+          "md5": "21a872b176ba24bea100328743574acf",
+          "url": "https://ndownloader.figshare.com/files/46577662",
+          "status": "complete"
+        },
+        {
+          "name": "22.zip",
+          "bytes": 157707002,
+          "md5": "a31363fdf5c3c81f46dd783b24687352",
+          "url": "https://ndownloader.figshare.com/files/46577665",
+          "status": "complete"
+        },
+        {
+          "name": "23.zip",
+          "bytes": 111498160,
+          "md5": "37f4eac932b558d142924adc855a99b6",
+          "url": "https://ndownloader.figshare.com/files/46577668",
+          "status": "complete"
+        },
+        {
+          "name": "24.zip",
+          "bytes": 155451266,
+          "md5": "79c8a9dea2e8d39df0d075a51d281eff",
+          "url": "https://ndownloader.figshare.com/files/46577671",
+          "status": "complete"
+        },
+        {
+          "name": "25.zip",
+          "bytes": 54384772,
+          "md5": "17168f40674c4ee9616784b8d6e9d1ec",
+          "url": "https://ndownloader.figshare.com/files/46577674",
+          "status": "complete"
+        },
+        {
+          "name": "readme.txt",
+          "bytes": 6666,
+          "md5": "1d942416bd436d7ad08e3e18f8c0eaab",
+          "url": "https://ndownloader.figshare.com/files/46577677",
+          "status": "complete"
+        }
+      ],
+      "integrity": "md5 verified (26/26) + unzip -t: OK (25/25)",
+      "extracted": "datasets/moveport/extracted/",
+      "extracted_size": "16 GiB",
+      "raw_size": "4.2 GiB (4,426,623,307 bytes)",
+      "structure": "extracted/{1..25}/{back,forward,halfsquat,still,treadmill_normal,treadmill_leghigh,treadmill_dragging}/...",
+      "subject_count": 25,
+      "counts": {
+        "csv_files": 1960,
+        "subjects": 25,
+        "paradigms_per_subject": 7
+      }
+    },
+    "underpressure": {
+      "title": "UnderPressure",
+      "paper": "InterDigitalInc; https://github.com/InterDigitalInc/UnderPressure",
+      "source": "https://files.inria.fr/UnderPressure/",
+      "subjects": "S1-S10 (10 subjects, per dataset/subjects.csv and required_files.txt; note README.md table may only mention S1-S9 but S10 is present and available)",
+      "downloaded_sets": [
+        "insoles",
+        "mocap-mvnx"
+      ],
+      "content_note": "insoles.rar = <S>-insoles/S<n>/moticon.txt/*.txt (Moticon insole pressure raw data) + sync.csv/*.csv + license.txt; mocap-mvnx.rar = xsens.mvnx (mocap). MVN/FBX variants intentionally not re-downloaded.",
+      "total_bytes": 3026403968,
+      "status": "complete",
+      "files": [
+        {
+          "name": "S1-insoles.rar",
+          "bytes": 14137446,
+          "status": "complete",
+          "integrity": "unrar t: All OK"
+        },
+        {
+          "name": "S2-insoles.rar",
+          "bytes": 14728183,
+          "status": "complete",
+          "integrity": "unrar t: All OK"
+        },
+        {
+          "name": "S3-insoles.rar",
+          "bytes": 15659548,
+          "status": "complete",
+          "integrity": "unrar t: All OK"
+        },
+        {
+          "name": "S4-insoles.rar",
+          "bytes": 12832903,
+          "status": "complete",
+          "integrity": "unrar t: All OK"
+        },
+        {
+          "name": "S5-insoles.rar",
+          "bytes": 14729519,
+          "status": "complete",
+          "integrity": "unrar t: All OK"
+        },
+        {
+          "name": "S6-insoles.rar",
+          "bytes": 13708985,
+          "status": "complete",
+          "integrity": "unrar t: All OK"
+        },
+        {
+          "name": "S7-insoles.rar",
+          "bytes": 14734330,
+          "status": "complete",
+          "integrity": "unrar t: All OK"
+        },
+        {
+          "name": "S8-insoles.rar",
+          "bytes": 15040499,
+          "status": "complete",
+          "integrity": "unrar t: All OK"
+        },
+        {
+          "name": "S9-insoles.rar",
+          "bytes": 14258367,
+          "status": "complete",
+          "integrity": "unrar t: All OK"
+        },
+        {
+          "name": "S10-insoles.rar",
+          "bytes": 13504469,
+          "status": "complete",
+          "integrity": "unrar t: All OK"
+        },
+        {
+          "name": "S1-mocap-mvnx.rar",
+          "bytes": 272741742,
+          "status": "complete",
+          "integrity": "unrar t: All OK"
+        },
+        {
+          "name": "S2-mocap-mvnx.rar",
+          "bytes": 282930798,
+          "status": "complete",
+          "integrity": "unrar t: All OK"
+        },
+        {
+          "name": "S3-mocap-mvnx.rar",
+          "bytes": 339308991,
+          "status": "complete",
+          "integrity": "unrar t: All OK"
+        },
+        {
+          "name": "S4-mocap-mvnx.rar",
+          "bytes": 278218606,
+          "status": "complete",
+          "integrity": "unrar t: All OK"
+        },
+        {
+          "name": "S5-mocap-mvnx.rar",
+          "bytes": 281195103,
+          "status": "complete",
+          "integrity": "unrar t: All OK"
+        },
+        {
+          "name": "S6-mocap-mvnx.rar",
+          "bytes": 271861190,
+          "status": "complete",
+          "integrity": "unrar t: All OK"
+        },
+        {
+          "name": "S7-mocap-mvnx.rar",
+          "bytes": 295559257,
+          "status": "complete",
+          "integrity": "unrar t: All OK"
+        },
+        {
+          "name": "S8-mocap-mvnx.rar",
+          "bytes": 293404514,
+          "status": "complete",
+          "integrity": "unrar t: All OK"
+        },
+        {
+          "name": "S9-mocap-mvnx.rar",
+          "bytes": 300686220,
+          "status": "complete",
+          "integrity": "unrar t: All OK"
+        },
+        {
+          "name": "S10-mocap-mvnx.rar",
+          "bytes": 267163298,
+          "status": "complete",
+          "integrity": "unrar t: All OK"
+        }
+      ],
+      "acceleration": "switched to local proxy http://127.0.0.1:10809 (~205 KB/s single, ~730 KB/s at 6-way parallel)",
+      "integrity": "unrar t: All OK (20/20)",
+      "extracted": "datasets/underpressure/extracted/",
+      "extracted_size": "8.1 GiB",
+      "raw_size": "2.9 GiB (2,826,403,968 bytes)",
+      "structure": "extracted/S{n}-insoles/S{n}/{moticon.txt/*.txt, sync.csv/*.csv, license.txt}; extracted/S{n}-mocap-mvnx/S{n}/{xsens.mvnx/*.mvnx, license.txt}",
+      "subject_count": 10,
+      "counts": {
+        "insoles_archives": 10,
+        "mocap_archives": 10,
+        "moticon_txt_files": 228,
+        "xsens_mvnx_files": 231
+      },
+      "pressure_raw_exists": true
+    },
+    "step2motion": {
+      "title": "Step2Motion: Locomotion Reconstruction from Pressure Sensing Insoles",
+      "paper": "Eurographics 2026; arXiv:2510.22712",
+      "project_page": "https://vcai.mpi-inf.mpg.de/projects/Step2Motion/",
+      "code": "https://github.com/JLPM22/Step2Motion",
+      "data_entry": "https://gvv-assets.mpi-inf.mpg.de/step2motion/",
+      "status": "blocked",
+      "block_reason": "data entry redirects to a WordPress 'Register or login to access Step2Motion' page (Ultimate Member plugin, page_id=11). Requires user self-registration/login; did not fill identity or bypass auth per instruction.",
+      "repo_contents_note": "GitHub repo (JLPM22/Step2Motion) contains code, Unity visualizer, skeleton examples (S1/S4/S6/S9), preprocessed dancing data (data/dancing/*.pt/bvh) and UnderPressure preprocessed zips, plus model weights; the actual Step2Motion subject clips (00/, 01/, ...) are NOT in the repo and are login-gated.",
+      "recommendation": "user registers/logs in at the data entry, then downloads into datasets/step2motion/."
+    }
+  },
+  "acceleration": "local proxy 127.0.0.1:10809 (user-confirmed v2ray) unblocks figshare and ~13x accelerates inria",
+  "status": "complete (MovePort + UnderPressure); Step2Motion blocked (login-gated)",
+  "completed": "2026-12-05"
+}

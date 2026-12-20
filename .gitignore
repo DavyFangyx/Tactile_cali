@@ -1,0 +1,50 @@
+# --- Python / local environments ---
+.venv/
+**/.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# --- Data: not distributed (see SETUP.md) ---
+data/*
+!data/README.md
+!data/download_manifest.json
+!data/download_moveport.sh
+!data/download_underpressure.sh
+!data/retry_moveport_after_underpressure.sh
+!data/extract_moveport.sh
+!data/extract_underpressure.sh
+!data/selfcollected/
+data/selfcollected/*
+!data/selfcollected/tactile_config/
+!data/selfcollected/tactile_config/**
+!data/moveport/
+data/moveport/*
+!data/moveport/files.list
+
+# --- Experiment outputs / caches ---
+experiments/*
+!experiments/posture_benchmark/
+experiments/posture_benchmark/*
+!experiments/posture_benchmark/labels/
+!experiments/posture_benchmark/labels/**
+!experiments/subject_specificity_pilot/
+experiments/subject_specificity_pilot/*
+!experiments/subject_specificity_pilot/session_manifest.csv
+
+# --- External reference code (not part of the adapted pipeline) ---
+# third_party/{MovePort,UnderPressure,Step2Motion,SFDA,SICL,MSSDA}
+third_party/
+
+# --- Legacy self-collected processing data artifacts ---
+pipeline/tactile_pipeline/data/
+pipeline/tactile_pipeline/inputs/
+pipeline/tactile_pipeline/evidence/
+
+# --- Local / agent / runtime files ---
+.agentworkforce/
+*.log
+*.tmp
+.DS_Store

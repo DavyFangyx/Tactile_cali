@@ -1,0 +1,20 @@
+﻿path,category,type,bytes,files,note
+README.md,doc,file,3674,1,stale: 445/890 figures
+1.md,doc,file,62533,1,research discussion
+config/,config,dir,236521,42,6 dates calibration + layout + offset
+pipeline/,code,dir,123039873,2874,tactile v3.1 + fixpipe + Data_Process
+experiments/subject_specificity_pilot/,experiment,dir,12162269,279,pilot outputs + 264 quarantined npz
+experiments/repro_underpressure/,experiment,dir,1263246113,22096,venv/scripts/results/logs; in progress
+experiments/repro_moveport/,experiment,dir,146574,26,run.py/results/logs; in progress
+datasets/moveport/,dataset,dir,21089376016,2381,25 subjects/392 trials
+datasets/underpressure/,dataset,dir,11677786388,698,10 subjects/218 paired seq
+datasets/step2motion/,dataset,dir,0,0,empty/blocked
+tactile_raw/,data,dir,24324328,939,313 sessions with CSV; April empty
+tactile_canonical_v31/,data,dir,55682468,626,313 sessions/626 npz
+tactile_4dataset/,data,dir,13127397,329,224 sessions/329 npz
+tactile_4dataset_config/,config,dir,201398,238,time basis/layout/calibration
+smpl_canonical/,data,dir,2681509718,1525,305 sessions/376646 frames
+smpl_4dataset/,data,dir,580043647,448,224 sessions/273733 frames
+z_notes/,notes,dir,0,0,empty
+MovePort/,third_party_code,dir,223163,108,MATLAB toolbox
+UnderPressure/,third_party_code,dir,1273664258,271,Python code+pretrained

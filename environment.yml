@@ -1,0 +1,19 @@
+# Conda environment for tauch_cali (tested with Python 3.9.7)
+name: tauch_cali
+channels:
+  - conda-forge
+dependencies:
+  - python=3.9.7
+  - pip
+  - pip:
+      - numpy==2.0.2
+      - scipy==1.13.1
+      - pandas==2.3.3
+      - scikit-learn==1.6.1
+      - Pillow==10.3.0
+      - PyYAML==6.0.3
+      - tqdm==4.70.1
+      - torch==2.6.0
+      - torchvision==0.21.0
+      - timm==0.9.16
+      - wilds==2.0.0

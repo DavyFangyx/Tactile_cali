@@ -1,0 +1,543 @@
+               IEEE TRANSACTIONS ON NEURAL SYSTEMS AND REHABILITATION ENGINEERING, VOL. 32, 2024                                         2633
+
+
+
+
+      MovePort: Multimodal Dataset of EMG, IMU,
+       MoCap, and Insole Pressure for Analyzing
+        Abnormal Movements and Postures in
+                Rehabilitation Training
+                   Xinyu Jiang , Jianfeng Li, Zhuozhuang Zhu, Xiangyu Liu , Member, IEEE,
+               Yangyang Yuan, Graduate Student Member, IEEE, ChihHong Chou , Shengjie Yan,
+                                Chenyun Dai , Member, IEEE, and Fumin Jia
+
+
+
+   Abstract— In most real world rehabilitation training,                   keep patients in a target body posture. Data under imitated
+patients are trained to regain motion capabilities with the                abnormal gaits, e.g., (1) with legs raised higher under
+aid of functional/epidural electrical stimulation (FES/EES),               excessive electrical stimulation, and (2) with dragging legs
+under the support of gravity-assist systems to prevent                     under insufficient stimulation, were also collected. Data
+falls. However, the lack of motion analysis dataset designed               under normal gaits with low, medium and high speeds are
+specifically for rehabilitation-related applications largely               also included. Pathological gait data from a subject with
+limits the conduct of pilot research. We provide an open                   spastic paraplegia further increases the clinical value of
+access dataset, consisting of multimodal data collected                    our dataset. We also provide source codes to perform both
+via 16 electromyography (EMG) sensors, 6 inertial mea-                     intra- and inter-participant motion analyses of our dataset.
+surement unit (IMU) sensors, and 230 insole pressure                       We expect our dataset can provide a unique platform to pro-
+sensors (IPS) per foot, together with a 26-sensor motion                   mote collaboration among neurorehabilitation engineers.
+capture system, under different MOVEments and POstures
+for Rehabilitation T raining (MovePort). Data were collected                 Index Terms— Motion analysis, neurorehabilitation, gait
+under diverse experimental paradigms. Twenty four partic-                  segmentation, dataset, database.
+ipants first imitated multiple normal and abnormal body
+postures including (1) normal standing still, (2) leaning                                         I. I NTRODUCTION
+forward, (3) leaning back, and (4) half-squat, which in prac-
+                                                                                  LMOST 15% of the world’s population live with disabili-
+tical applications, can be detected as feedback to tune
+the parameters of FES/EES and gravity-assist systems to                    A      ties. As for motor function disabilities, the most common
+                                                                           causes include stroke, paraplegia, and spinal cord injury (SCI),
+  Manuscript received 18 October 2023; revised 16 February                 etc. For most people with motion disabilities, advanced smart
+2024 and 27 May 2024; accepted 14 July 2024. Date of publication           rehabilitation techniques [1], [2] can greatly improve the effect
+18 July 2024; date of current version 25 July 2024. This work was
+supported in part by the National Natural Science Foundation of China      of rehabilitation training. In most real world rehabilitation
+under Grant 62173094, in part by Shanghai Sailing Program under            training, patients are trained to regain motion capabilities with
+Grant 22YF1430800, in part by the Shanghai Municipal Science and           the aid of functional electrical stimulation (FES) [3]. Recent
+Technology Major Project under Grant 2018SHZDZX01, ZJ Lab, and
+in part by the Shanghai Center for Brain Science and Brain-Inspired        breakthrough also demonstrates epidural electrical stimulation
+Technology. (Xinyu Jiang and Jianfeng Li contributed equally to this       (EES)-based spinal cord neuromodulation can restore trunk
+work.) (Corresponding authors: Shengjie Yan; Fumin Jia.)                   and leg motor functions after complete paralysis [4]. FES/EES-
+  This work involved human subjects or animals in its research. Approval
+of all ethical and experimental procedures and protocols was granted       aided rehabilitation training is usually carried out first in a
+by the Ethics Committee of Fudan University under Application No.          specific venue with available gravity-assist systems [5] to
+FE23166I, and performed in line with the Declaration of Helsinki.          prevent falls, and then in their daily life with robotic wearable
+  Xinyu Jiang, Jianfeng Li, Zhuozhuang Zhu, Yangyang Yuan, and
+Shengjie Yan are with the School of Information Science and Tech-          devices [6].
+nology, Fudan University, Shanghai 200433, China (e-mail: sjyan@              In the whole process of rehabilitation training, modeling on
+fudan.edu.cn).                                                             the motions or body postures is required to provide feedback
+  Xiangyu Liu is with the College of Communication and Art Design,
+University of Shanghai for Science and Technology, Shanghai 200093,        to tune the parameters of FES/EES and gravity-assist systems.
+China.                                                                     For example, at the onset of each rehabilitation training, elec-
+  ChihHong Chou and Chenyun Dai are with the School of Biomedical          trical stimulation of key muscles in the lower limbs could help
+Engineering, Shanghai Jiao Tong University, Shanghai 200240, China.
+  Fumin Jia is with the Institute of Science and Technology for Brain-     patients stand and keep balance. Real time recognition and
+Inspired Intelligence, Fudan University, Shanghai 200433, China, and       monitoring on body postures can contribute to more precise
+also with the State Key Laboratory of Medical Neurobiology and MOE         stimulation and triggering timely fall prevention. During the
+Frontiers Center for Brain Science, Fudan University, Shanghai 200433,
+China (e-mail: jfmin@fudan.edu.cn).                                        walking training, the parameters of electrical stimulation is
+  Digital Object Identifier 10.1109/TNSRE.2024.3429637                     essential because excessive or insufficient stimulation can both
+
+                          © 2024 The Authors. This work is licensed under a Creative Commons Attribution 4.0 License.
+                                    For more information, see https://creativecommons.org/licenses/by/4.0/
+2634                                             IEEE TRANSACTIONS ON NEURAL SYSTEMS AND REHABILITATION ENGINEERING, VOL. 32, 2024
+
+
+
+
+                              TABLE I                               EMG dataset collected from young healthy humans during
+       C OMPARISON W ITH P REVIOUS R EPRESENTATIVE DATASETS         walking at controlled speeds. However, all these datasets
+                                                                    focused on normal gaits. As for motion analysis datasets on
+                                                                    abnormal or pathological gaits, Hausdorff et al. [11] provided a
+                                                                    dataset collected from patients with Parkinson’s disease (PD),
+                                                                    Huntington’s disease (HD), and amyotrophic lateral sclerosis
+                                                                    (ALS). However, in their raw data, only force-sensitive resis-
+                                                                    tors (with the output roughly proportional to the force under
+                                                                    the foot) were used for signal measurement, which cannot
+                                                                    provide sufficient information for motion analyses. Likewise,
+                                                                    Chatzaki et al. [12] developed a gait dataset on both healthy
+                                                                    subjects and PD patents, but the motion-related data were
+                                                                    collected only from feet with limited overall information on
+                                                                    the full body. Details on representative datasets were shown
+                                                                    in Table I.
+                                                                       To facilitate more studies on motion analysis during reha-
+                                                                    bilitation training, here we provide an open access dataset,
+                                                                    consisting of multimodal data collected via 16 EMG sensors,
+                                                                    6 inertial measurement unit (IMU) sensors, and 230 insole
+                                                                    pressure sensors (IPS) per foot, together with a 26-sensor
+                                                                    MoCap system, under different MOVEments and POstures
+                                                                    for Rehabilitation Training (MovePort dataset). Data were
+                                                                    collected under diverse experimental paradigms. Twenty four
+                                                                    participants first imitated multiple normal and abnormal body
+                                                                    postures including (1) normal standing still, (2) leaning for-
+                                                                    ward, (3) leaning back, and (4) half-squat, which in practical
+                                                                    applications, can be detected as feedback to tune the param-
+                                                                    eters of FES/EES and gravity-assist systems. Data under
+                                                                    imitated abnormal gaits (1) with legs raised higher (to simulate
+                                                                    excessive electrical stimulation), and (2) with dragging legs
+                                                                    (to simulate insufficient stimulation), were also collected. Data
+                                                                    under normal gaits with low, medium and high speeds are also
+                                                                    included in our dataset. One more subject with spastic paraple-
+lead to abnormal gait patterns. Gait analyses can also help to      gia also participated in our experiment. We also provide source
+regulate the stimulation parameters, so that the correct muscles    codes to perform both intra- and inter-participant motion anal-
+can be activated in each phase of a gait cycle. For each patient,   yses of our dataset. The gait deviation index (GDI) [13], a mul-
+an initial motion analysis model is usually needed at the           tivariate measure of overall gait pathology, was also imple-
+beginning of the rehabilitation training, which is challenging      mented to measure distance between each gait pattern and the
+without any training data. Additionally, a better understanding     normal gait template in our dataset. We expect our dataset can
+on abnormal motions in rehabilitation-related scenarios is also     provide a unique platform to promote a wide range of research
+helpful in pilot studies of diverse research directions.            and collaboration among neural rehabilitation engineers.
+   However, the lack of motion analysis dataset designed
+specifically for FES/EES-aided rehabilitation applications                                  II. M ATERIALS
+largely limits the conduct of pilot research. Most previous         A. Subjects
+motion analysis and gait segmentation models have been                 24 healthy subjects (aged 21–35 years, 14 males,
+validated on normal gaits. In rehabilitation training, a pre-       10 females) and 1 subject with spastic paraplegia (17 years
+defined motion analyses model is expected to show high              old, male) participated in our data collection experiment. The
+generalizability to abnormal gaits. Moreover, considering FES       subject with spastic paraplegia has shown pathological gait
+and EES have been widely applied in rehabilitation train-           for more than three years, with increased muscle tension in
+ing, where the two most typical gaits, (1) with legs raised         both lower limbs. All subjects were informed the research
+higher under excessive stimulation, and (2) with dragging legs      purpose and experimental details, and provided the informed
+under insufficient stimulation, have been neglected in previous     consent. The experiment was approved by the ethics committee
+datasets. For example, the OU-ISIR dataset [7] is one of            of Fudan University (approval number: FE23166I). Among
+the most widely used vision-based motion analysis datasets.         24 healthy subjects, 17 subjects completed the full experiment,
+Schreiber et al. established a multimodal gait dataset using        with 7 subjects completing ∼ 90% experiments. We open
+motion capture (MoCap) system, electromyography (EMG)               source data from all subjects to make the best use of as many
+sensors and ground reaction forces (GRF) [8]. Moreira et al.        data as possible. The details of missing experiment paradigms
+[9] recently open-sourced a lower-limb kinematic, kinetic, and      for the 7 subjects can be found in the “Missing Data” section.
+JIANG et al.: MovePort: MULTIMODAL DATASET OF EMG, IMU, MoCap, AND INSOLE PRESSURE                                                        2635
+
+
+
+
+Fig. 1. Sensor Placement. For the notation of each sensor location, “L_” and “R_” denotes the same corresponding location of the left and right
+part of human body, respectively.
+
+
+
+The storage size of our dataset is 15.5 GB. The directory                of: (1) normal standing still; (2) leaning forward, i.e. imitating
+structure of our dataset is presented in Fig. 7 in Appendix.             a posture with the center of gravity forward; (3) leaning
+                                                                         back, i.e. the posture with the center of gravity backward and
+B. Data Collection                                                       (4) half-squat, i.e. bending their knees to imitate the posture
+   EMG, IMU, IPS and MoCap snesors, were used for motion                 when the support force is insufficient. On average, for each
+measurement in our experiment. First, 16 EMG sensors                     body posture of each subject, 62.1 s ± 12.9 s signals were
+(Cometa Systems) were placed on the vastus lateralis (Vlat),             recorded.
+rectus femoris (RF), semitendinosus (ST), tibialis anterior
+                                                                            2) Normal Gaits From Healthy Subjects: In the second ses-
+(TA), medial gastrocnemius (MG), lateral gastrocnemius (LG),
+                                                                         sion, 24 healthy subjects were required to perform normal
+soleus muscle (SOL), and iliopsoas muscle (IL) of each
+                                                                         gaits on non-tilted treadmill at low (1 km/h), medium (2 km/h)
+subject, as presented in Fig. 1. Second, 6 IMU sensors (Xsens)
+                                                                         and high (3-4 km/h, a higher but still relatively comfortable
+were placed on the head, pelvis, right wrist, left wrist, left foot
+                                                                         speed selected by each subject) speeds. Subjects were allowed
+and right foot of each subject. Each IMU sensor can measure
+                                                                         to take a break between experiments with different speeds.
+3-axis accelerometers, 3-axis gyroscopes, and 3-axis Euler
+                                                                         On average, for each subject, 94.5 s ± 31.4 s, 80.1 ± 18.2 s,
+angles, with a total of 6 sensors × 9-axis per sensor = 54-axis
+                                                                         and 72.9 ± 16.0 s signals were recorded for gaits at low,
+information measured. Third, 2 IPS arrays (Xsensor) with
+                                                                         medium and high speeds, respectively.
+230 sensors each array, were placed under two feet. MoCap
+system (Qualisys) with 26 sensors were used to capture the                  3) Abnormal Gaits From Healthy Subjects: In the third ses-
+motion of human body. The sensor locations and notations                 sion, 24 healthy subjects were required to perform abnormal
+largely overlap with the previous study (supplementary mate-             gaits on non-tilted treadmill. Two most representative abnor-
+rials of [14]). The total force of each foot and the coordinates         mal gaits, namely (1) gaits with legs raised higher, and (2) gaits
+of center of pressure (COP) on both feet were saved separately.          with dragging legs, were considered. The gaits with legs
+The sampling rates of EMG, IMU, IPS and MoCap sensors                    raised higher can simulate the situations when patients receive
+are 2000 Hz, 100 Hz, 60 Hz, and 100 Hz, respectively. Data               excessive electrical stimulation, while the gaits with dragging
+of above modalities are saved in files with a “.csv” format.             legs can simulate the situations when patients have difficulty
+Using our open-sourced codes, the loaded data are n×t matrix,            lifting his legs or receive insufficient electrical stimulation.
+where n refers to number of channels (EMG and IPS) or axes               These two abnormal gaits are the most common ones in
+(MoCap and IMU), and t refers to the number of samples.                  FES/EES-aided rehabilitation training. For gaits with legs
+                                                                         raised higher, the speed was set to 2 km/h, and on average,
+C. Experimental Paradigm                                                 104.8 s ± 32.0 s signals were recorded from each subject. For
+  1) Body Posture Recognition: In the first session, 24 healthy          gaits with dragging legs, the speed was set to 1 km/h, and
+subjects were required to complete and maintain the target               on average, 85.7 s ± 15.4 s signals were recorded from each
+body postures on the ground. These body postures consists                subject.
+2636                                           IEEE TRANSACTIONS ON NEURAL SYSTEMS AND REHABILITATION ENGINEERING, VOL. 32, 2024
+
+
+
+
+                          TABLE II                                in each window is 54 (6 IMU sensors × 9-axis information ×
+                   N ETWORK A RCHITECTURE                         1 feature) and 460 (230 sensors × 2 feet × 1 feature),
+                                                                  respectively. For the MoCap signals (i.e. the coordinates of
+                                                                  each sensor in three-dimensional space), the MoCap sensor
+                                                                  placed on the head of each subject was used as a new reference
+                                                                  to calculate the new relative coordinates of each sensor, so that
+                                                                  the MoCap data would not relate to subjects’ location in the
+                                                                  room but only depends on the body posture. Then, the mean
+                                                                  value of re-referenced coordinates for each sensor within each
+                                                                  sliding window was extracted as a feature. In addition to the
+                                                                  coordinate features extracted from the re-referenced sensors,
+                                                                  the velocity of each of the original 26 sensors was extracted as
+                                                                  a new feature, by calculating the derivative of the coordinate
+                                                                  signals. The velocity and re-referenced coordinate features
+                                                                  were combined as representations of MoCap signals in gait
+                                                                  analyses. The total length of MoCap feature vector in a sliding
+                                                                  window is 153 ((26 sensors × 3-dimensional velocity) + (25
+                                                                  re-referenced sensors × 3-dimensional coordinates)).
+                                                                     2) Gait Analyses: For gait analyses, the feature extraction
+                                                                  steps are similar as described above. One difference is that we
+                                                                  used features in the current and previous neighbor windows
+                                                                  together to describe the dynamic gait characteristics. After
+                                                                  extracting features from gait data in each sliding window,
+                                                                  we further stacked feature vectors in previous Q windows (a
+                                                                  total of Q+1 windows) to form a aggregated feature vector.
+   4) Data From Subject With Spastic Paraplegia: This subject     Q = 5 (equivalent to (Q+1)×50 ms=300 ms duration) was set
+performed 4 body postures, the same as the experiment for         for gait analyses. The parameter Q was selected empirically
+healthy subjects. Then the subject was required to walk on        considering the dynamic gait patterns within previous 300 ms
+ground, with a self-defined comfortable speed. On average,        should be most relevant to the current pattern. Additionally,
+for each body posture, 51.6 ± 6.3 s signals were recorded.        considering features in Q = 5 windows were integrated,
+Signals with 32.1 s duration was recorded for pathological        we only extracted velocity features for each MoCap sensor
+gait data.                                                        in a window, to avoid an extremely high dimensionality of the
+                                                                  MoCap feature vector.
+                                                                     Previous studies used different criteria to segment a gait
+D. Missing Data
+                                                                  cycle into different phases [16]. The most commonly used
+   Participants 1–17 fully completed all experiments described    criteria is to segment a gait cycle into: (1) initial contact (the
+above. For participants 18, 19, 20 and 24, data of the “leaning   heel touches the ground first), (2) foot flat (the entire sole
+forward” body posture are not available. For participant 21,      of the foot touches the ground in a flat angle), (3) heel off
+data of the “leaning forward” body posture and normal gait        (the heel leaves the ground and toes touch the ground), and
+at low-speed are not available. For participant 22, data of the   (4) toe off (the whole foot leaves the ground). However, most
+“leaning back” body posture are not available. For participant    of these gait phases are designed for normal gaits, and are
+23, data of the “leaning forward” and “half-squat” body           not applicable for abnormal gaits. For example, in abnormal
+postures are not available. we open source all available data.    gaits with legs raised higher or with dragging legs, one foot
+                                                                  usually touches the ground directly in a flat angle. In other
+                         III. M ETHODS                            words, a cycle of certain abnormal gaits does not include initial
+A. Feature Extraction                                             contact and toe off phases. Previous studies have not paid
+   1) Body Posture Recognition: For signals of each modality,     enough attentions on the gait segmentation criteria applied to
+features were extracted via sliding windows. Both the window      abnormal gaits. Therefore, in our work, we segment a gait
+width and sliding step were set to 50 ms. For EMG signals,        cycle into two phases: (1) the stance phase, when the right
+root mean square (RMS), waveform length (WL), slope sign          foot is on the ground, and (2) the swing phase, when the right
+changes (SSC), and zero crossing (ZC) were extracted from         foot leaves the ground. The stance and swing phases exist in
+signals in each sensor channel within each sliding window. The    all gait cycles, both normal and abnormal ones. According to
+extracted four types of features are the most widely used ones    the definitions, the stance and swing phases can be easily and
+in previous studies on EMG analyses [15]. The overall length      accurately segmented by calculating the total force on a foot
+of the EMG feature vector in each window is 64 (16 sensors ×      (via IPS). In our work, we segmented signals in a window
+4 features). For IMU and IPS signals, the mean value of           into the stance phase if the total force on right foot is higher
+all samples in each channel within each sliding window was        than a threshold set as 50 N, and into swing phase otherwise.
+extracted. The overall length of the IMU and IPS feature vector   An additional criteria that each gait phase should last at least
+JIANG et al.: MovePort: MULTIMODAL DATASET OF EMG, IMU, MoCap, AND INSOLE PRESSURE                                                          2637
+
+
+
+
+Fig. 2. Results of body posture recognition (healthy subjects). Symbols “*” and “**” denote 0.005 ≤ p < 0.05 and p < 0.005, respectively. To make
+results clear, only significant differences compared with the best modality (or combination) are presented.
+
+
+
+200 ms was adopted to filter outlier phases. The insole pressure             For LDA and linear models, the model input is a
+is an acceptable modality used as gold standard in wearable               one-dimensional feature vector. For CNN model, the model
+sensing [17]. We also provided RGB videos and MoCap data                  input is a R × C feature matrix, where R = Q + 1 refers
+which future studies could use to define their own gait cycles            to the number of windows considered in each example
+according to different needs in different applications.                   (R = 1 and R = 6 for body posture recognition and gait
+                                                                          segmentation, respectively), C refers to the number of fea-
+B. Decoding Models                                                        tures in each window. When integrating multiple modalities,
+   To perform baseline analyses and verify the validity of our            features of different modalities were concatenated along the
+data, three models namely linear discriminant analysis (LDA),             second dimension (increasing the value of C). The architecture
+linear classification model, and convolutional neural networks            of CNN model is presented in Table II. To train a CNN
+(CNN) were employed.                                                      model, stochastic gradient descent with momentum (SGDM)
+2638                                                    IEEE TRANSACTIONS ON NEURAL SYSTEMS AND REHABILITATION ENGINEERING, VOL. 32, 2024
+
+
+
+
+Fig. 3. Results of normal gait segmentation in intra-participant validations (healthy subjects). Symbols “*” and “**” denote significant differences
+with 0.005 ≤ p < 0.05 and p < 0.005, respectively. In each subfigure, all pair-wise comparisons were performed, and significant differences were
+not observed for all group pairs without symbols “*” or “**”. IMU data of subject 15 is relatively more noisy but here we present results on all subjects
+as an overall baseline (the same for other results).
+
+
+optimizer [18] was applied with a batch size of 16. The                          For body posture recognition, classification accuracy was
+parameter optimization stopped after 10000 iteration steps or                 used as evaluation metric. For gait segmentation, F1 score of
+30 epochs (whichever is lower, depending on the sample size                   each event was used as the evaluation metric [19]. The events
+in different validations). 10% data from the training set was                 of switch from stance to swing and switch from swing to
+allocated as the validation set. The network with the best                    stance were demoted as Stance2swing and Swing2stance,
+validation performance was saved. For gait segmentation using                 respectively. F1 is defined as the harmonic mean of Precision
+                                                                                                                2P R                    TP
+all models, once a switch between two phases was detected,                    P and Recall R, i.e. F1 = P+R          , where P = T P+F     P,
+a cold down mechanism was adopted to keep the gait phase                               TP
+                                                                              R = T P+F N , T P, F P, and F N refer to true positives, false
+unchanged for 200 ms. Key functions of our open-sourced                       positives, and false negatives. Specifically, T P are the first
+codes are presented in Table VI in Appendix.                                  correctly detected event lying within a ±T ol ms window near
+                                                                              each ground truth event, where T ol is a tolerance parameter
+                                                                              that equals to 0.2× the median period of a gait cycle. Accord-
+C. Validation Methodologies                                                   ingly, the T ol parameter varies with gaits of different speeds.
+   We employed both intra- and inter-participant validations.                 Most of the T ol parameters are about 200 ms for gaits with
+For intra-participant validations, 70% of the data from each                  speed within 3–4 km/h, which is the same as the previous study
+participant were allocated into the training set with the remain-             with a similar speed [19]. F P are the detected events lying
+ing 30% allocated into the testing set. For inter-participant                 outside the tolerance window, or additional detected events
+validations, data from each participant were used as testing                  within the tolerance window after the first correctly detected
+data separately, with data from all other participants as the                 event. F N are those ground truth events that are not detected
+training set.                                                                 within the tolerance window.
+JIANG et al.: MovePort: MULTIMODAL DATASET OF EMG, IMU, MoCap, AND INSOLE PRESSURE                                                             2639
+
+
+
+
+Fig. 4. Results of normal gait segmentation in inter-participant validations (healthy subjects). Symbols “*” and “**” denote significant differences
+with 0.005 ≤ p < 0.05 and p < 0.005, respectively. In each subfigure, all pair-wise comparisons were performed, and significant differences were
+not observed for all group pairs without symbols “*” or “**”.
+
+
+
+D. Gait Deviation Index                                                    E. Statistical Analyses
+    To evaluate the similarity between the abnormal gaits and                 To compare the performance of different modalities (with ≥
+the normal ones, GDI was calculated for each gait mode.                    3 groups), the Friedman test was applied to verify the overall
+GDI is a multivariate measure of the pathology of gaits. The               inter-group significance. If the overall inter-group significance
+GDI was calculated based on 9 Plug-in gait kinematic vari-                 was detected, the Nemenyi post-hoc test, a multi-comparison
+ables extracted from MoCap data. These variables are: pelvic               test, was applied to identify pair-wise group differences.
+tilt, pelvic obliquity, pelvic rotation, hip flexion/extension,            Significance was claimed if p < 0.05 was obtained.
+hip ab/adduction, hip rotation, Knee flexion/extension, ankle
+dorsi/plantar flexion, and foot progression. The details of GDI
+                                                                                                       IV. R ESULTS
+can be found in [13]. To normalize the effect of speed,
+before calculating these variables, data in each gait cycle                A. Body Posture Recognition
+were resampled to 51 samples (2% increments for each new                      Fig. 2 presents the results of body posture recognition
+sample in a cycle, the same as [13]). Leave-one-participant out            on healthy subjects using different models and modalities
+GDI evaluation was applied. For each evaluation participant,               in different validation methods. In intra-participant vali-
+we first allocated data of normal gaits from other participants            dations, all models achieved excellent performances with
+as the modelling set. Then GDI of the normal gaits, gaits                  accuracy of ∼ 100% achieved using almost all modalities
+with dragging legs, and gaits with legs raised higher from                 (and modality combinations), except IMU. The accuracy in
+the evaluation participant were measured by comparing to the               inter-participant validations dropped for all models and all
+modelling set separately.                                                  modalities. In inter-participant validations, EMG achieved
+2640                                                   IEEE TRANSACTIONS ON NEURAL SYSTEMS AND REHABILITATION ENGINEERING, VOL. 32, 2024
+
+
+
+
+Fig. 5. Results of abnormal gait segmentation in intra-participant validations (healthy subjects). Symbols “*” and “**” denote significant differences
+with 0.005 ≤ p < 0.05 and p < 0.005, respectively. In each subfigure, all pair-wise comparisons were performed, and significant differences were
+not observed for all group pairs without symbols “*” or “**”.
+
+
+
+
+Fig. 6. Results of abnormal gait segmentation in inter-participant validations (healthy subjects). Symbols “*” and “**” denote significant differences
+with 0.005 ≤ p < 0.05 and p < 0.005, respectively. In each subfigure, all pair-wise comparisons were performed, and significant differences were
+not observed for all group pairs without symbols “*” or “**”.
+
+                                                                   TABLE III
+                        ACCURACY (%)     OF   B ODY P OSTURE R ECOGNITION FOR     THE   PATIENT W ITH S PASTIC PARAPLEGIA
+JIANG et al.: MovePort: MULTIMODAL DATASET OF EMG, IMU, MoCap, AND INSOLE PRESSURE                                                  2641
+
+
+
+
+                                                                   TABLE IV
+                           F1 S CORE (%)    OF   G AIT S EGMENTATION FOR THE PATIENT W ITH S PASTIC PARAPLEGIA
+
+
+
+
+                               TABLE V                                  F1 scores of inter-participant segmentation of abnormal gaits
+                    GDI   OF   D IFFERENT G AITS                        demonstrate the high potentials of using our data to develop a
+                                                                        pre-trained but highly generalizable model in new application
+                                                                        scenarios.
+
+                                                                        D. Results on the Subject With Spastic Paraplegia
+                                                                           Table III presents the accuracy of posture recognition on
+the highest unimodal recognition accuracy, demonstrating the            the spastic paraplegia patient. IPS and MoCap performed the
+reliability and robustness of EMG in real world body posture            best with 100% accuracy achieved using all models, while
+recognition applications.                                               unimodal IMU contributed to the lowest accuracy, demon-
+                                                                        strating that IMU could not provide enough information in
+                                                                        a still body state. Table IV presents the results of pathological
+B. Segmentation of Normal Gaits                                         gait segmentation. Overall, CNN model achieved the highest
+   Fig. 3 presents the results of normal gait segmentation on           F1 score in most cases.
+healthy subjects using different models and modalities in
+intra-participant validations. In intra-participant validations,
+the F1 score of LDA tended to decrease with multimodal                  E. Results on GDI of Different Types of Gait
+fusion compared with unimodal methods. For linear and CNN                  Table V presents the GDI of different types of gait. The
+models, F1 scores keep in a relatively stable level with dif-           normal gait from healthy subjects are with the highest DGI
+ferent modalities. The gait segmentation performances on low            of 100.12. According to [13], a GDI value of ∼100 can be
+speed gaits are relatively lower compared with the counterparts         viewed as normal gaits. Lower GDI values refer to deviation
+of medium and high speeds.                                              of the gait away from the normal gait. Overall, for imitated
+   Fig. 4 presents the results of normal gait segmen-                   abnormal gaits, both gait with dragging legs and gait with legs
+tation on healthy subjects in inter-participant valida-                 raised higher lead to lower GDI compared with the noraml
+tions. In inter-participant validations, LDA did not show               gait (both with significant differences). The pathological gait
+degraded performance with multimodal data fusion, compared              from the spastic paraplegia patient leads to the lowest GDI
+with intra-participant validations. The high inter-participant          of 72.14.
+F1 scores of > 96%, > 98%, and > 98% achieved by CNN in
+segmenting gaits with low, medium and high speeds, respec-                                      V. D ISCUSSION
+tively, demonstrated the high transferability of the learned gait          In our analyses, we presented results in both body posture
+pattern on new participants.                                            recognition and normal/abnormal gait segmentation, using
+                                                                        LDA, linear and CNN models via both unimodal and mul-
+C. Segmentation of Abnormal Gaits                                       timodal data. The achieved high accuracy and F1 score both
+   Fig. 5 presents the results of abnormal gait segmentation            verified the validity of our collected data and the excellent
+on healthy subjects using different models and modalities               performances of our developed models.
+in intra-participant validations. In intra-participant validations,        For intra-participant body posture recognition, IMU data
+LDA achieved significantly lower F1 scores using multimodal             contributed to the lower accuracy, probably due to the fact that
+segmentation compared with the unimodal method, showing                 the inertial information in a still state cannot provide useful
+similar characteristics as intra-participant normal gait seg-           information. While in inter-participant validations, EMG data
+mentation. For linear and CNN models, multimodal fusion                 could contribute to the highest unimodal body posture recogni-
+achieved relatively high F1 scores compared with LDA.                   tion accuracy using all of LDA, linear and CNN models. The
+   Fig. 6 presents the results of abnormal gait segmentation            excellent performance using EMG is probably due to that,
+on healthy subjects in inter-participant validations. In inter-         EMG data describe different functions/activations of several
+participant validations, multimodal fusion would not lead to            key muscles in different postures. MoCap data which only
+performance degradation of LDA, demonstrating that LDA                  describe the shape of human body might not be discriminant
+could learn to find complex inter-participant multimodal pat-           between the two similar body postures. However, the activated
+terns. Using CNN models, F1 scores as high as 99.6% and                 muscles might change largely with slightly different postures.
+99.3% can be achieved on segmenting gaits with legs raised              Additionally, the inter-subject differences of EMG are mainly
+higher and gaits with dragging legs, respectively, without              reflected in the different local anatomical structures of the
+using any training data from the target participant. The high           body. In the macroscopic level, e.g. EMG collected from
+2642                                                 IEEE TRANSACTIONS ON NEURAL SYSTEMS AND REHABILITATION ENGINEERING, VOL. 32, 2024
+
+
+
+
+                                                                  TABLE VI
+                                                    I MPORTANT F UNCTIONS IN O UR C ODES
+
+
+
+
+                                                                          data compared with unimodal data. This finding is likely
+                                                                          due to that fact in intra-participant validations, the size of
+                                                                          training data from only one participant is small. Additionally,
+                                                                          LDA-based methods to find an effective feature subspace
+                                                                          via matrix singular value decomposition are highly likely
+                                                                          to be affected by the “dimension disaster” problem with a
+                                                                          small number of training examples but a high-dimensional
+                                                                          feature vector. This problem of LDA models can be solved
+                                                                          in inter-participant gait segmentation with more training data
+                                                                          from more participants. Moreover, CNN models achieved
+                                                                          relatively better performances compared with LDA and linear
+                                                                          in segmenting both normal and abnormal gaits, mainly due to
+                                                                          the fact the gait data showed highly dynamic patterns, with the
+                                                                          high-dimensional data distributed on a manifold in the feature
+                                                                          space. Neural networks are known to better handle highly
+                                                                          non-linear complex data by flattening the manifold-shaped
+                                                                          data in deeper layers [20]. A standard CNN model without
+                                                                          extensively searching the optimal architecture could contribute
+                                                                          to an excellent performance, showing the promising prospects
+                                                                          of neural networks and deep learning models in future
+                                                                          studies.
+                                                                             Abnormal motion analyses are neglected by most previous
+                                                                          studies, but are essential in applications related to rehabili-
+                                                                          tation training. Establishing a dataset for research purposes
+                                                                          is extremely time-consuming. Our dataset can save a huge
+                                                                          amount of time for researchers, especially in pilot stud-
+                                                                          ies. To the best of our knowledge, the provided dataset is
+Fig. 7.    File structure of our dataset. Number 1–25 refers to the
+index of a subject. Folders “back”, “forward”, “halfsquat” and “still”
+                                                                          the first one to facilitate pilot studies in motion analyses
+save data under 4 body postures. Folder “treadmill_normal” saves          within neural rehabilitation areas. Here we also summarized
+data of normal gait from healthy subjects. Folders “treadmill_leghigh”    all possible research directions that can benefit from our
+and “treadmill_dragging” save data of imitated abnormal gait. Folder
+“ground_gait” saved data of pathological gait on ground (only available
+                                                                          dataset:
+for the subject with spastic paraplegia).                                    1) Abnormal body posture recognition/monitoring for fall
+                                                                          prevention [21], applied in both rehabilitation training and
+                                                                          health monitoring of elderly/isolated people [22], [23].
+the full body, the overall EMG patterns among different                      2) Biomechanical modelling of body balance and postures
+individuals tend to be similar. However, the pattern of EMG               in both still and moving states [24].
+may be largely different for those participants with signifi-                3) Abnormal gait segmentation in rehabilitation train-
+cantly lower/higher muscle activation levels. We expect future            ing, which can provide feedback to tune the parameters of
+follow-up studies could provide more insights using our data.             FES/EES systems in different gait phases.
+   For gaits segmentation, LDA tended to achieve degraded                    4) Normal gait segmentation using data from different
+performances in intra-participant validations using multimodal            speeds to develop speed-robust models.
+JIANG et al.: MovePort: MULTIMODAL DATASET OF EMG, IMU, MoCap, AND INSOLE PRESSURE                                                                           2643
+
+
+
+
+   5) Multimodal gait biometric identification [25]. In addition                   [8] C. Schreiber and F. Moissenet, “A multimodal dataset of human gait at
+to rehabilitation training, gaits are also important biometrics                        different walking speeds established on injury-free adult participants,”
+                                                                                       Sci. Data, vol. 6, no. 1, p. 111, Jul. 2019.
+that can be used for human identification. The provided dataset                    [9] L. Moreira, J. Figueiredo, P. Fonseca, J. P. Vilas-Boas, and C. P. Santos,
+can facilitate gait biometric identification using wearable sen-                       “Lower limb kinematic, kinetic, and EMG data from young healthy
+sors which are more user-centric compared with vision-based                            humans during walking at controlled speeds,” Sci. Data, vol. 8, no. 1,
+                                                                                       p. 103, Apr. 2021.
+methods.                                                                          [10] Y. Luo, S. M. Coppola, P. C. Dixon, S. Li, J. T. Dennerlein, and
+   6) Inter-modality signal correlation/transfer. Since we                             B. Hu, “A database of human gait performance on irregular and uneven
+provided multimodal motion signals, future studies could                               surfaces collected by wearable sensors,” Sci. Data, vol. 7, no. 1, p. 219,
+                                                                                       Jul. 2020.
+investigate the correlation between different modalities. Pre-                    [11] J. M. Hausdorff, A. Lertratanakul, M. E. Cudkowicz, A. L. Peterson,
+vious study also employed data disentanglement to transfer                             D. Kaliton, and A. L. Goldberger, “Dynamic markers of altered gait
+signals in one modality into another [26], based on the inherent                       rhythm in amyotrophic lateral sclerosis,” J. Appl. Physiol., vol. 88, no. 6,
+                                                                                       pp. 2045–2053, Jun. 2000.
+correlation and variance between different modalities.
+                                                                                  [12] C. Chatzaki et al., “The smart-insole dataset: Gait analysis using
+                                                                                       wearable sensors with a focus on elderly and Parkinson’s patients,”
+                        VI. C ONCLUSION                                                Sensors, vol. 21, no. 8, p. 2821, Apr. 2021.
+                                                                                  [13] M. H. Schwartz and A. Rozumalski, “The gait deviation index: A new
+   In this work, we provide the MovePort dataset, con-                                 comprehensive index of gait pathology,” Gait Posture, vol. 28, no. 3,
+sisting of multimodal data collected via EMG, IMU, IPS                                 pp. 351–357, Oct. 2008.
+and MoCap sensors. Data were collected under diverse                              [14] M. Plooij et al., “Neglected physical human-robot interaction
+                                                                                       may explain variable outcomes in gait neurorehabilita-
+experimental paradigms. The provided open access dataset                               tion research,” Sci. Robot., vol. 6, no. 58, Sep. 2021,
+facilitates future studies in diverse research directions, includ-                     Art. no. eabf1888.
+ing body posture recognition, normal/abnormal gait analyses                       [15] X. Jiang et al., “Open access dataset, toolbox and benchmark
+                                                                                       processing results of high-density surface electromyogram
+in rehabilitation, and more. The high inter-participant per-                           recordings,” IEEE Trans. Neural Syst. Rehabil. Eng., vol. 29,
+formances demonstrate both the high signal quality and                                 pp. 1035–1046,
+the high potentials of developing a model on our data                                  2021.
+                                                                                  [16] H. T. T. Vu et al., “A review of gait phase detection algorithms for lower
+and then applying to new participant in new research.                                  limb prostheses,” Sensors, vol. 20, no. 14, p. 3972, Jul. 2020.
+The MovePort dataset and source codes in our analy-                               [17] H. Prasanth et al., “Wearable sensor-based real-time gait detection: A
+ses are available online. Please fetch our data at figshare                            systematic review,” Sensors, vol. 21, no. 8, p. 2727, Apr. 2021.
+                                                                                  [18] Y. Liu et al., “An improved analysis of stochastic gradient descent
+(https://doi.org/10.6084/m9.figshare.25202183.v1) and codes                            with momentum,” in Proc. Adv. Neural Inf. Process. Syst., vol. 33,
+at github (https://github.com/Open-EMG/MovePortToolbox).                               H. Larochelle et al., Eds., Red Hook, NY, USA: Curran Associates,
+                                                                                       2020, pp. 18261–18271.
+                                                                                  [19] F. A. Garcia, J. C. Pérez-Ibarra, M. H. Terra, and A. A. G. Siqueira,
+                          A PPENDIX                                                    “Adaptive algorithm for gait segmentation using a single IMU in the
+        S UPPLEMENTARY F IGURES AND TABLES                                             thigh pocket,” IEEE Sensors J., vol. 22, no. 13, pp. 13251–13261,
+                                                                                       Jul. 2022.
+  See Table VI and Fig. 7.                                                        [20] P. P. Brahma, D. Wu, and Y. She, “Why deep learning works: A manifold
+                                                                                       disentanglement perspective,” IEEE Trans. Neural Netw. Learn. Syst.,
+                                R EFERENCES                                            vol. 27, no. 10, pp. 1997–2008, Oct. 2016.
+                                                                                  [21] A. Choi et al., “Deep learning-based near-fall detection algorithm for
+ [1] L.-W. Chou et al., “Effects of noise electrical stimulation on propriocep-        fall risk monitoring system using a single inertial measurement unit,”
+     tion, force control, and corticomuscular functional connectivity,” IEEE           IEEE Trans. Neural Syst. Rehabil. Eng., vol. 30, pp. 2385–2394, 2022.
+     Trans. Neural Syst. Rehabil. Eng., vol. 31, pp. 2518–2524, 2023.             [22] M. Yu, Y. Yu, A. Rhuma, S. M. R. Naqvi, L. Wang, and J. A. Chambers,
+ [2] B. Zhong et al., “A cable-driven exoskeleton with personalized assistance         “An online one class support vector machine-based person-specific fall
+     improves the gait metrics of people in subacute stroke,” IEEE Trans.              detection system for monitoring an elderly individual in a room environ-
+     Neural Syst. Rehabil. Eng., vol. 31, pp. 2560–2569, 2023.                         ment,” IEEE J. Biomed. Health Informat., vol. 17, no. 6, pp. 1002–1014,
+ [3] S. Bala, V. Y. Vishnu, and D. Joshi, “Muscle synergy-based functional             Nov. 2013.
+     electrical stimulation reduces muscular fatigue in post-stroke patients: A   [23] A. Chaudhary, R. Mishra, H. P. Gupta, and K. K. Shukla, “Jointly
+     systematic comparison,” IEEE Trans. Neural Syst. Rehabil. Eng., vol. 31,          prediction of activities, locations, and starting times for isolated
+     pp. 2858–2871, 2023.                                                              elderly people,” IEEE J. Biomed. Health Informat., vol. 27, no. 5,
+ [4] A. Rowald et al., “Activity-dependent spinal cord neuromodulation                 pp. 2288–2295, May 2023.
+     rapidly restores trunk and leg motor functions after complete paralysis,”    [24] D. Winter et al., “An integrated EMG/biomechanical model of upper
+     Nature Med., vol. 28, no. 2, pp. 260–271, Feb. 2022.                              body balance and posture during human gait,” in Natural and Artificial
+ [5] J.-B. Mignardot et al., “A multidirectional gravity-assist algorithm that         Control of Hearing and Balance (Progress in Brain Research), vol. 97,
+     enhances locomotor control in patients with stroke or spinal cord injury,”        J. Allum et al., Eds., Amsterdam, The Netherlands: Elsevier, 1993,
+     Sci. Transl. Med., vol. 9, no. 399, Jul. 2017, Art. no. eaah3621.                 pp. 359–367.
+ [6] E. Bardi, M. Gandolla, F. Braghin, F. Resta, A. L. G. Pedrocchi, and         [25] Y. Shi et al., “Robust gait recognition based on deep CNNs with camera
+     E. Ambrosini, “Upper limb soft robotic wearable devices: A systematic             and radar sensor fusion,” IEEE Internet Things J., vol. 10, no. 2,
+     review,” J. NeuroEng. Rehabil., vol. 19, no. 1, p. 87, Aug. 2022.                 pp. 10817–10832, Jun. 2023.
+ [7] H. Iwama, M. Okumura, Y. Makihara, and Y. Yagi, “The OU-ISIR                 [26] X. Gu, Y. Guo, F. Deligianni, B. Lo, and G.-Z. Yang, “Cross-subject and
+     gait database comprising the large population dataset and performance             cross-modal transfer for generalized abnormal gait pattern recognition,”
+     evaluation of gait recognition,” IEEE Trans. Inf. Forensics Security,             IEEE Trans. Neural Netw. Learn. Syst., vol. 32, no. 2, pp. 546–560,
+     vol. 7, no. 5, pp. 1511–1521, Oct. 2012.                                          Feb. 2021.
+

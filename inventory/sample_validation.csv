@@ -1,0 +1,20 @@
+﻿path,kind,bytes,mtime,readable,detail
+tactile_canonical_v31/20260804/S5/S5011/left.npz,npz,152575,2026-12-03T22:33:59,yes,"keys=22; processed48=(411,48); ADC max 871"
+tactile_canonical_v31/20260808/S12/S12093/left.npz,npz,139356,2026-12-03T22:33:59,yes,"processed48=(394,48); ADC max 2182"
+tactile_canonical_v31/20260808/S9/S9011/left.npz,npz,3800,2026-12-03T22:33:59,yes,"processed48=(0,48) EMPTY left; right=(319,48)"
+tactile_4dataset/20260804/S5/S5011/pressure_48.npz,npz,103338,2026-12-03T22:33:59,yes,"keys=10; left48=(512,48); 40Hz; unit=source_sensor_units"
+tactile_4dataset/native/20260804/S5/S5021/left.npz,npz,37913,2026-12-03T22:33:59,yes,"keys=26; processed48=(537,48); equals canonical"
+tactile_raw/20260804/S5/rec20260804_192218_方晟宇_S501_1/pressure_left.csv,csv,63418,2026-08-05T16:51:35,yes,"header frame_idx,t_us,1..48; rows=411; t_us median dt 0.031s"
+tactile_raw/20260804/S5/rec20260804_192218_方晟宇_S501_1/meta.json,json,2150,2026-08-05T16:51:35,yes,pressure frame_count matches CSV rows
+smpl_canonical/0804/0804smpl/mocap_ori_c3d/S5011/motion_neutral_smpl.npz,npz,11345449,2026-12-03T22:33:04,yes,"keys=57; poses=(1620,72); joints/markers present"
+smpl_4dataset/20260804/S5011/motion_neutral_smpl.npz,npz,1744943,2026-12-03T22:33:11,yes,"keys=27; poses=(1620,72); bvh companion exists"
+smpl_4dataset/20260804/S5011/motion_smpl24_blender_world_m.bvh,bvh,1659882,2026-12-03T22:33:11,yes,224 bvh total; not parsed
+datasets/moveport/extracted/2/still/mocap_1.csv,csv,9293728,2024-05-05T06:27:30,yes,78 channels x 6391 frames
+datasets/moveport/extracted/2/still/cop_1.csv,csv,480401,2024-05-05T06:27:38,yes,10 channels x 3834 frames
+datasets/moveport/extracted/2/still/emg_1.csv,csv,33855713,2024-05-05T06:27:38,yes,16 channels x 127820 frames
+datasets/moveport/extracted/2/still/imu_1.csv,csv,3241751,2024-05-05T06:27:40,yes,54 channels x 6391 frames
+datasets/moveport/extracted/2/still/ips_1.csv,csv,9124468,2024-05-05T06:27:38,yes,682 channels x 3834 frames
+datasets/moveport/raw/25.zip,zip,54384772,2026-12-05T00:55:57,yes,unzip -t OK
+datasets/underpressure/extracted/S1-mocap-mvnx/S1/xsens.mvnx/HoppingLeftFootRightFoot.mvnx,mvnx,24071307,2022-03-02T19:01:16,yes,XML parse OK; root {xsens}mvnx; ~45MB sample
+datasets/underpressure/extracted/S1-insoles/S1/moticon.txt/JogRandom.txt,txt,3142847,2022-01-09T02:53:18,yes,Moticon export; 100Hz; 16+16 pressure + IMU per foot
+datasets/underpressure/extracted/S1-insoles/S1/sync.csv/JogRandom.csv,csv,78,2022-06-14T22:45:43,yes,"obj,start,stop for mocap/left_insole/right_insole"

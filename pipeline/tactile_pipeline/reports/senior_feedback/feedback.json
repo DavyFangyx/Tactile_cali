@@ -1,0 +1,43 @@
+{
+  "source": "user-provided screenshots and senior-colleague feedback",
+  "probe": "VT-v_tok information gain mostly retained or slightly improved in the shown evaluation",
+  "model": "cam3 is the only stated comparable model delta; most metrics deteriorated",
+  "cam3_model_delta_raw_vs_previous_processed": {
+    "GlobalMPJPE": [
+      -5.2,
+      5.31
+    ],
+    "traj_ATE": [
+      -7.39,
+      2.67
+    ],
+    "W-MPJPE100": [
+      -2.2,
+      16.47
+    ],
+    "PA-MPJPE": [
+      1.1,
+      5.64
+    ],
+    "MPJPE": [
+      0.72,
+      6.28
+    ],
+    "MPJRE": [
+      0.75,
+      1.55
+    ],
+    "Drift": [
+      0.69,
+      2.74
+    ],
+    "GroundPen": [
+      -6.32,
+      -7.52
+    ]
+  },
+  "no_underlying_numeric_runs_supplied": true,
+  "no_new_model_training_performed": true,
+  "smoothing_causal_responsibility_established": false,
+  "action": "retain impulse, airborne baseline, supported step; remove adaptive smoothing"
+}
