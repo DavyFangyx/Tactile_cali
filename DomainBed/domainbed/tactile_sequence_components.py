@@ -167,50 +167,135 @@ def compute_native_components(loaded: dict, component_ids=None, *,
     return comps, ctx, sensor, refs
 
 
-def make_in_sample_reference_control(field_F: np.ndarray, V: np.ndarray):
-    """Explicit sample-internal reference control (smoke wiring only).
+def _invalid_legacy_reference(status, reason, shape=None):
+    """Explicit non-throwing invalid/missing legacy reference record."""
+    ref = {
+        "B": None,
+        "V_B": None,
+        "valid": False,
+        "status": status,
+        "reason": reason,
+        "s": None,
+        "reference_protocol": "in_sample_full_instance_mean_control",
+        "independent_of_instance": False,
+        "is_formal_independent_static_reference": False,
+        "note": (
+            f"legacy sample-internal temporal-mean control unavailable "
+            f"({status}): {reason}; no zero/mean reference fabricated"),
+    }
+    info = {
+        "reference_protocol": "in_sample_full_instance_mean_control",
+        "independent_of_instance": False,
+        "is_formal_independent_static_reference": False,
+        "status": status,
+        "valid": False,
+        "missing_reason": reason,
+        "reason": reason,
+        "s": None,
+        "B_shape": list(shape) if shape is not None else None,
+        "note": ref["note"],
+    }
+    return ref, info
 
-    This reference is derived from the same complete instance (temporal mean
-    field) and is explicitly *not* an independent calibration trial.  It is
-    only used to verify treatment wiring and restoration; formal independent
-    static references for the new complete-instance time ranges remain
-    pending user confirmation.
+
+def make_in_sample_reference_control(field_F: np.ndarray, V: np.ndarray):
+    """Sample-internal temporal-mean reference control (legacy smoke helper).
+
+    Computes the temporal mean over valid observations only.  Invalid /
+    non-finite observations are excluded instead of raising; zero-amplitude,
+    empty-validity or malformed inputs return an explicit missing/invalid
+    record with ``B=None`` and ``s=None`` (no fabricated reference).  This
+    legacy whole-instance mean helper is not used by the formal component
+    experiment entry, which reads the selected 0.2 s bilateral-support
+    relative quasi-static reference instead.
     """
     F = np.asarray(field_F, dtype=np.float64)
     V = np.asarray(V, dtype=bool)
     if F.ndim == 4:
         F = F[None]
-        V = V[None]
+        if V.ndim == 3:
+            V = V[None]
     if F.ndim != 5 or F.shape[2] != 2:
-        raise ValueError(f"field_F must be [N,T,2,H,W] or [T,2,H,W], got "
-                         f"{F.shape}")
-    if not bool(V.all()):
-        raise ValueError(
-            "in-sample reference control requires complete native validity; "
-            "missing observations cannot be zero-filled as a reference")
-    B = F.mean(axis=1)[0]  # (2,H,W)
+        return _invalid_legacy_reference(
+            "invalid_reference",
+            f"field_F must be [N,T,2,H,W] or [T,2,H,W], got {F.shape}",
+            shape=None)
+    if V.ndim == 4:
+        V = V[None]
+    if V.shape != F.shape:
+        return _invalid_legacy_reference(
+            "invalid_reference",
+            f"validity shape {V.shape} != field shape {F.shape}",
+            shape=F.shape[2:])
+    if F.shape[0] != 1:
+        return _invalid_legacy_reference(
+            "invalid_reference",
+            f"single complete instance expected (N=1), got N={F.shape[0]}",
+            shape=F.shape[2:])
+    if F.size == 0 or F.shape[1] == 0:
+        return _invalid_legacy_reference(
+            "missing_reference", "empty field/time axis",
+            shape=F.shape[2:])
+    finite = np.isfinite(F)
+    obs_valid = V & finite
+    valid_count = obs_valid.sum(axis=1)[0]  # (2,H,W)
+    V_B = valid_count > 0
+    if not bool(V_B.any()):
+        return _invalid_legacy_reference(
+            "missing_reference",
+            "no valid finite observation available for the reference field",
+            shape=F.shape[2:])
+    sum_F = np.where(obs_valid, F, 0.0).sum(axis=1)[0]
+    B = np.zeros(F.shape[2:], dtype=np.float64)
+    B[V_B] = sum_F[V_B] / valid_count[V_B]
+    # Any cell without valid observations is stored as 0 only for array
+    # storage and is explicitly marked V_B=False (never treated as observed).
+    B = np.where(V_B, B, 0.0)
+    if not bool(np.isfinite(B).all()):
+        return _invalid_legacy_reference(
+            "invalid_reference", "computed reference field is non-finite",
+            shape=F.shape[2:])
     s = float(B.sum())
     if not np.isfinite(s) or s <= 0:
-        raise ValueError(f"non-positive reference amplitude s={s}")
+        return _invalid_legacy_reference(
+            "invalid_reference",
+            f"non-positive or non-finite reference amplitude s={s}",
+            shape=F.shape[2:])
+    valid_fraction = float(obs_valid.mean())
+    partial_validity = not bool(obs_valid.all())
+    note = (
+        "sample-internal temporal-mean reference control for smoke/wiring "
+        "only; not an independent non-overlapping calibration reference and "
+        "not used for scientific conclusions" +
+        ("; computed over valid observations only (partial validity)"
+         if partial_validity else ""))
     ref = {
         "B": B.astype(np.float32),
-        "V_B": np.ones(B.shape, dtype=bool),
+        "V_B": V_B.astype(bool),
         "valid": True,
+        "status": "partial_valid_reference" if partial_validity
+        else "available",
         "s": s,
         "reference_protocol": "in_sample_full_instance_mean_control",
         "independent_of_instance": False,
         "is_formal_independent_static_reference": False,
-        "note": "sample-internal temporal-mean reference control for smoke "
-                "wiring only; not an independent non-overlapping calibration "
-                "reference and not used for scientific conclusions",
+        "valid_fraction": valid_fraction,
+        "partial_validity": bool(partial_validity),
+        "note": note,
     }
     return ref, {
         "reference_protocol": "in_sample_full_instance_mean_control",
         "independent_of_instance": False,
         "is_formal_independent_static_reference": False,
+        "status": ref["status"],
+        "valid": True,
         "s": s,
         "B_shape": list(B.shape),
-        "note": ref["note"],
+        "V_B_n_valid_cells": int(V_B.sum()),
+        "V_B_n_total_cells": int(V_B.size),
+        "valid_fraction": valid_fraction,
+        "partial_validity": bool(partial_validity),
+        "note": note,
     }
 
 
@@ -274,9 +359,34 @@ def apply_sequence_treatment(treatment_id: str, component_id: str,
         reference_protocol if reference_protocol is not None else
         (getattr(context, "reference_protocol", None)
          if context is not None else None))
-    res["reference_is_formal_independent_static_reference"] = (
-        False if res["reference_protocol"] ==
-        "in_sample_full_instance_mean_control" else None)
+    protocol = res["reference_protocol"]
+    in_sample_protocols = (
+        "in_sample_full_instance_mean_control",
+        "in_sample_bilateral_support_relative_qs_control",
+    )
+    missing_or_formal_protocols = (
+        "in_sample_bilateral_support_relative_qs_control_missing_reference",
+        "formal_missing_reference_no_independent_static_reference_available",
+    )
+    if protocol in in_sample_protocols:
+        res["reference_is_formal_independent_static_reference"] = False
+        res["reference_control_is_in_sample_only"] = True
+        res["reference_independent_of_instance"] = False
+    elif protocol in missing_or_formal_protocols:
+        res["reference_is_formal_independent_static_reference"] = False
+        res["reference_control_is_in_sample_only"] = True
+        res["reference_independent_of_instance"] = False
+    else:
+        res["reference_is_formal_independent_static_reference"] = None
+        res["reference_control_is_in_sample_only"] = None
+        res["reference_independent_of_instance"] = None
+    if isinstance(res.get("meta"), dict):
+        ref_meta = res["meta"].get("reference")
+        if isinstance(ref_meta, dict):
+            res["meta"]["reference_is_formal_independent_static_reference"] = \
+                res["reference_is_formal_independent_static_reference"]
+            res["meta"]["reference_independent_of_instance"] = \
+                res["reference_independent_of_instance"]
     if "meta" in res and isinstance(res["meta"], dict):
         res["meta"]["time_axis"] = "native_time_axis"
         res["meta"]["reference_protocol"] = res["reference_protocol"]
@@ -504,7 +614,7 @@ def check_native_physical_identities(comps: dict, loaded: dict,
                 V = comps[cid]["V"][0].astype(bool)
                 if X.ndim == 2 and X.shape[1] == 1:
                     exp = expected[:, None]
-                    mask_v = V.reshape(-1)
+                    mask_v = V.reshape(-1, 1)
                 elif X.ndim == 2 and X.shape[1] == 2:
                     exp = np.stack([expected, expected], axis=-1)
                     mask_v = V
@@ -524,7 +634,7 @@ def check_native_physical_identities(comps: dict, loaded: dict,
                 exp = (L[:, 0] - L[:, 1]) / np.where(good, tot, 1.0)
             if X.ndim == 2 and X.shape[1] == 1:
                 exp = exp[:, None]
-                mask_v = V.reshape(-1) & good
+                mask_v = V.reshape(-1, 1) & good[:, None]
             elif X.ndim == 2 and X.shape[1] == 2:
                 exp = np.stack([exp, exp], axis=-1)
                 mask_v = V & good[:, None]
@@ -541,7 +651,19 @@ def check_native_physical_identities(comps: dict, loaded: dict,
         Vm = comps["field.mean"]["V"][0]
         Vi = comps["field.integral"]["V"][0]
         mask = Vm & Vi
-        direct = mean * D
+        # For partially valid instances the temporal mean is over valid
+        # frames and the integral sums valid frames*dt, so the exact identity
+        # is J_i = (n_valid_t_i * dt) * mean_i.  With complete validity
+        # n_valid_t_i == N_native and this reduces to D_n * mean_i.
+        if "field.full" in comps:
+            VF = comps["field.full"]["V"][0].astype(bool)
+            if VF.ndim == 4 and VF.shape[1:] == mean.shape:
+                n_valid_t = VF.sum(axis=0).astype(np.float64)
+            else:
+                n_valid_t = np.full(mean.shape, float(N), dtype=np.float64)
+        else:
+            n_valid_t = np.full(mean.shape, float(N), dtype=np.float64)
+        direct = mean * (n_valid_t * dt)
         err = np.max(np.abs(np.where(mask, direct - integ, 0.0))) \
             if mask.any() else 0.0
         _record("field.integral_equals_D_n_times_field.mean", err,
@@ -549,8 +671,12 @@ def check_native_physical_identities(comps: dict, loaded: dict,
         checks["variable_duration_identity_note"] = {
             "D_n_sec": D,
             "N_native": N,
-            "formula": "J_i = D_n * mean_i for constant-interval complete "
-                       "instance; old 0.5s J=0.5*mean is not used",
+            "complete_validity_equivalent_formula": "J_i = D_n * mean_i",
+            "general_valid_support_formula":
+                "J_i = (n_valid_frames_i * dt) * mean_i",
+            "n_partial_validity_cells": int(
+                np.sum(n_valid_t != float(N))),
+            "old_0.5s_J_0.5mean_not_used": True,
         }
     if "mask.contact" in comps and "time.contact_duration_map" in comps:
         M = comps["mask.contact"]["X"].astype(bool)[0]

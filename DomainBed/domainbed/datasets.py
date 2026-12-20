@@ -554,16 +554,3 @@ class SpawriousM2M_hard(SpawriousBenchmark):
         combinations = self.build_type2_combination(group,test)
         super().__init__(combinations['train_combinations'], combinations['test_combinations'], root_dir, hparams['data_augmentation'])
 
-# Tactile datasets (registered lazily at import time to avoid circular import).
-from domainbed import tactile_datasets as _tactile_datasets  # noqa: E402
-
-for _tactile_name in ("TactileSelfAction", "TactileMovePortAction",
-                      "TactileUnderPressureAction",
-                      "TactileSelfActionSession",
-                      "TactileSelfActionComponents",
-                      "TactileMovePortActionComponents",
-                      "TactileUnderPressureActionComponents",
-                      "TactileSelfActionSessionComponents"):
-    globals()[_tactile_name] = getattr(_tactile_datasets, _tactile_name)
-    if _tactile_name not in DATASETS:
-        DATASETS.append(_tactile_name)

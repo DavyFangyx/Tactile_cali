@@ -1,8 +1,8 @@
 """EMG Stage-1/2 component registry, cache accessor and split/operator helpers.
 
 EMG-only module.  It reuses the tactile component cache *layout* and the
-tactile encoder/analysis protocol (see ``ComponentCache`` in
-``tactile_components.py``), without modifying tactile code, configs or caches.
+component encoder/analysis protocol shared with the complete-sequence
+component stack (see ``ComponentCache`` in ``tactile_sequence_physics.py``).
 All mathematical operators live in
 ``experiments/emg_first_stage/emgfs/operators.py`` and all parameters in
 ``experiments/emg_first_stage/configs/params_v1.json`` and

@@ -137,43 +137,16 @@ By default, this only runs tests which don't depend on a dataset directory. To r
 DATA_DIR=/my/datasets/path python -m unittest discover
 ```
 
-## Tactile information-structure analysis layer
+## Tactile / motor complete-sequence entries
 
-The read-only Stage-1/Stage-2 analysis layer in `domainbed/information_structure.py`
-and `domainbed/scripts/analyze_information_structure.py` computes frozen-encoder
-PCA display panels (task/identity required, attributes when available), KMeans
-and scalar quantizers fitted on source-training support only, and bidirectional
-information-proportion relations with exact fixed-marginal permutation
-expectations on common supports. It requires verified per-fold encoder
-checkpoints and leaves component operators, normalization, encoder training and
-the DomainBed classification algorithms unchanged. See
-`../docs/tactile_components_framework.md` section 11 and the command:
-
-```bash
-cd DomainBed
-PYTHONPATH=. "$PY" -m domainbed.scripts.analyze_information_structure \
-  --components_dir path/to/<Dataset>_components \
-  --encoder_dir path/to/pretrained_encoders \
-  --split_file path/to/shared_split.json \
-  --folds 0 \
-  --components field.full load.total \
-  --reference_component field.full --task_target action \
-  --attributes subject weight_kg static_scale_s window_mean_total_load \
-  --scopes source_val cross_test \
-  --cluster_k 5 --sensitivity_k 3 10 \
-  --pca_variance 0.95 --n_init 50 --max_iter 300 --tol 1e-4 --seed 0 \
-  --out_dir ../experiments/information_structure/out
-```
-
-PCA panels also include (enabled by default; switch off with
-`--pca_label_regions off` or `--disable_pca_label_regions`)
-`pca_label_region_base_*` / `pca_label_region_overlay_*` figures: light
-source-train-fitted base-label region backgrounds with dashed boundaries,
-fit-support centroids, and derived-quantity overlays on identical display
-points/view. Descriptive display-region consistency summaries are written to
-`pca_label_region_consistency.csv` / `.json` and model metadata to
-`pca_label_regions.json`; they are not formal readout/prediction metrics and
-never compare coordinates across different encoder PCA axes.
+The old 0.5 s window tactile datasets, component/information-structure modules
+and their DomainBed entry points were archived and removed from the active tree
+(see `../旧实验归档/09_窗口HAR代码与产物清理_20261220/归档说明.md`).  The active
+complete-sequence HAR pipeline lives in `domainbed/tactile_sequence_*.py` and
+`domainbed/scripts/*tactile_sequence*.py` as standalone entry points; DomainBed
+core datasets, algorithms, hparams and training protocols remain upstream, and
+`networks.py` keeps only the shared component encoder/decoder classes reused by
+the EMG modality extension.
 
 ## License
 

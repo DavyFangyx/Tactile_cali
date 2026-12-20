@@ -842,6 +842,10 @@ def references_signature(references) -> str:
     payload = []
     for i, r in enumerate(references or []):
         meta, arrays = serialize_reference_record(dict(r))
+        # bundle serialization adds a list-position convenience field; it is
+        # not part of the reference content signature.
+        if isinstance(meta, dict):
+            meta = {k: v for k, v in meta.items() if k != "index"}
         arr_sig = {}
         for k in sorted(arrays):
             a = np.ascontiguousarray(arrays[k])
@@ -947,10 +951,24 @@ def _condition_for(record: dict) -> dict:
     return dict(cond) if isinstance(cond, dict) else {}
 
 
+def recording_id_of_record(record: dict):
+    rid = _clean_token(record.get("recording_id"))
+    if rid is None:
+        rid = _clean_token(record.get("instance_id"))
+    return rid
+
+
 def wear_condition_of_record(record: dict):
+    # New complete-sequence manifests carry an explicit canonical
+    # wear_condition field (e.g. self 'subject_date:S5:20260804' or
+    # 'not_recorded' for subject-level datasets).  Use it verbatim; only
+    # fall back to condition date/wear for legacy/synthetic records lacking
+    # the explicit field.
+    tok = normalize_wear_condition(record.get("wear_condition"))
+    if tok is not None:
+        return tok
     cond = _condition_for(record)
-    for v in (cond.get("date"), cond.get("wear_condition"),
-              record.get("wear_condition")):
+    for v in (cond.get("date"), cond.get("wear_condition")):
         tok = normalize_wear_condition(v)
         if tok is not None:
             return tok
@@ -1023,7 +1041,7 @@ def enumerate_sequence_records(dataset: str,
             item = {
                 "dataset": dataset,
                 "instance_id": str(rec.get("instance_id")),
-                "recording_id": str(rec.get("instance_id")),
+                "recording_id": recording_id_of_record(rec),
                 "subject": subj,
                 "wear_condition": wear,
                 "group_key": binding_key_of(subj, wear),
@@ -1072,7 +1090,18 @@ def load_sensor_geometry(dataset: str, project_root: str | None = None,
             root, "data", "domainbed_tactile_components_full")
     p = os.path.join(components_root, dataset + "_components", "sensor.npz")
     if not os.path.exists(p):
-        raise FileNotFoundError(f"Missing sensor geometry: {p}")
+        # Active component cache may have been archived by cleanup; use the
+        # frozen coordinate table shipped with this reference config.
+        fallback = os.path.join(MODULE_DIR, "configs",
+                                "tactile_sequence_sensor_geometry.npz")
+        if not os.path.exists(fallback):
+            raise FileNotFoundError(f"Missing sensor geometry: {p}")
+        with np.load(fallback, allow_pickle=False) as z:
+            coords = np.asarray(z[dataset + "_coords"], dtype=np.float64)
+        if coords.ndim != 4 or coords.shape[0] != 2 or coords.shape[-1] != 2:
+            raise ValueError(f"{fallback}: unexpected coords shape "
+                             f"{coords.shape}")
+        return coords, foot_spans_from_coords(coords)
     with np.load(p, allow_pickle=True) as z:
         coords = np.asarray(z["coords"], dtype=np.float64)
     if coords.ndim != 4 or coords.shape[0] != 2 or coords.shape[-1] != 2:
@@ -1096,6 +1125,8 @@ def _instance_row_base(row: dict, dataset: str, task_version: str,
                 break
     identity_payload = {
         "instance_id": str(row.get("instance_id")),
+        "recording_id": _clean_token(row.get("recording_id")) or
+                        str(row.get("instance_id")),
         "dataset": dataset,
         "subject": subj,
         "wear_condition": wear,
@@ -1110,6 +1141,8 @@ def _instance_row_base(row: dict, dataset: str, task_version: str,
     return {
         "dataset": dataset,
         "instance_id": str(row.get("instance_id")),
+        "recording_id": _clean_token(row.get("recording_id")) or
+                        str(row.get("instance_id")),
         "subject": subj,
         "wear_condition": wear,
         "group_key": binding_key_of(subj, wear),
@@ -1412,7 +1445,9 @@ def _intervals_overlap(a, b):
 
 def _overlap_relation_for_row(ref: dict, row: dict):
     ref_rid = _reference_recording_id(ref)
-    row_rid = _clean_token(row.get("instance_id"))
+    row_rid = _clean_token(row.get("recording_id"))
+    if row_rid is None:
+        row_rid = _clean_token(row.get("instance_id"))
     if ref_rid is None or row_rid is None:
         return {
             "overlap_status": "non_overlap_unverifiable",
@@ -1549,6 +1584,7 @@ def build_checked_reference_mapping(references, instance_rows, dataset: str,
         # Preserve original row identity order digest computation.
         base_identity = {
             "instance_id": base["instance_id"],
+            "recording_id": base.get("recording_id"),
             "dataset": dataset,
             "subject": base["subject"],
             "wear_condition": base["wear_condition"],
@@ -1949,6 +1985,7 @@ def validate_checked_reference_mapping(mapping: dict, references=None,
             raise ValueError(f"mapping row {i} task version/hash mismatch")
         ident = {
             "instance_id": r.get("instance_id"),
+            "recording_id": r.get("recording_id"),
             "dataset": mapping.get("dataset"),
             "subject": r.get("subject"),
             "wear_condition": r.get("wear_condition"),

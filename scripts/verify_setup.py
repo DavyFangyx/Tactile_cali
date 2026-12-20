@@ -34,7 +34,9 @@ def main() -> int:
         "data/selfcollected/tactile_config/foot_sensor_layout/leftfoot_dots.csv",
         "data/selfcollected/tactile_config/foot_sensor_layout/rightfoot_dots.csv",
         "DomainBed/domainbed/tactile_sequence_data.py",
-        "DomainBed/domainbed/tactile_components.py",
+        "DomainBed/domainbed/tactile_sequence_specs.py",
+        "DomainBed/domainbed/tactile_sequence_physics.py",
+        "DomainBed/domainbed/configs/tactile_sequence_components.json",
     ]
     for rel in required_files:
         if (ROOT / rel).exists():
@@ -74,7 +76,7 @@ def main() -> int:
         print("  INFO Step2Motion absent (optional)")
 
     print("\n[4] Optional caches (regenerate with DomainBed scripts)")
-    for rel in ["data/domainbed_tactile_full_sequence", "data/domainbed_tactile_components", "data/domainbed_tactile_components_full"]:
+    for rel in ["data/domainbed_tactile_full_sequence"]:
         p = ROOT / rel
         print(f"  {'OK  ' if p.exists() else 'INFO'} {rel}")
 

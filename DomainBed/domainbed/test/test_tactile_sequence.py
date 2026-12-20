@@ -15,7 +15,10 @@ import torch
 from domainbed import tactile_sequence_audit as AUD
 from domainbed import tactile_sequence_baseline as BL
 from domainbed import tactile_sequence_components as SC
+from domainbed import tactile_sequence_component_encoders as ENC
+from domainbed import tactile_sequence_component_eval as EV
 from domainbed import tactile_sequence_data as SD
+from domainbed import tactile_sequence_relative_reference as RR
 from domainbed import tactile_sequence_splits as SS
 from domainbed import tactile_sequence_specs as SPECS
 from domainbed import tactile_sequence_treatments as TT
@@ -1633,6 +1636,706 @@ class TestFullSequenceArtifacts(unittest.TestCase):
                     self.assertIsNotNone(rec[k])
 
 
+def _planned_treatments_for_test(cid):
+    props = TT.component_properties(cid)
+    plan = ["N0"]
+    if props.get("zscore_mode") not in (None, "spatial_field_metadata"):
+        plan.append("N_z")
+    if props.get("region_mode") is not None:
+        plan.append("N_H")
+    if props.get("share_mode") is not None:
+        plan.append("N_L")
+    if props.get("static_total"):
+        plan.append("N_static_total")
+    if props.get("amplitude_degree") is not None:
+        plan.append("N_s")
+    if props.get("static_baseline_mode") is not None:
+        plan.append("N_B")
+    return plan
+
+
+def _lowdim_entry(iid, side, gi, label, array, status="applied",
+                  adapted=True, usable=True, reason=None, template_info=None,
+                  component_id="time.contact_duration_foot"):
+    arr = None if array is None else np.asarray(array, dtype=np.float32)
+    return {
+        "instance_id": iid,
+        "global_index": int(gi),
+        "split_side": side,
+        "label": int(label),
+        "class_name": f"c{int(label)}",
+        "subject": "S1",
+        "component_id": component_id,
+        "treatment_id": "N_test",
+        "reference_mode": "not_applicable",
+        "treatment_status": status,
+        "adapted_available": bool(adapted),
+        "adaptation_status": "adapted" if adapted else
+        "native_only_incomplete_validity",
+        "adaptation_policy": "static_or_lowdim_no_temporal_expansion",
+        "fft_used": False,
+        "encoder_array": arr,
+        "encoder_mask": None,
+        "encoder_template_info": template_info if arr is not None else None,
+        "encoder_data_usable": bool(usable and arr is not None),
+        "encoder_reason": reason,
+        "feature_reason": reason,
+        "reference_selection_status": "not_applicable_no_reference_used",
+        "reference_missing_reference": False,
+        "reference_protocol": RR.PROTOCOL_NOT_APPLICABLE,
+    }
+
+
+class TestRelativeReferenceAndMissingRules(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.index = RR.BilateralSupportRelativeReferenceIndex(
+            project_root=SD.DEFAULT_PROJECT_ROOT, verify=True)
+        with open(cls.index.session_index_path, encoding="utf-8") as f:
+            cls.session_rows = list(csv.DictReader(f))
+        with open(cls.index.b_s_index_path, encoding="utf-8") as f:
+            cls.b_s_rows = list(csv.DictReader(f))
+        cls.avail_row = next(
+            r for r in cls.b_s_rows
+            if r["dataset"] == "TactileSelfAction")
+        cls.avail_session = next(
+            r for r in cls.session_rows
+            if r["dataset"] == "TactileSelfAction" and
+            r["instance_id"] == cls.avail_row["instance_id"])
+        cls.missing_session = next(
+            r for r in cls.session_rows
+            if r["dataset"] == "TactileUnderPressureAction" and
+            r["status"] == "missing")
+        cls.npz = np.load(cls.index.npz_path)
+
+    def test_selected_reference_matches_b_s_session_index_and_npz(self):
+        entry = self.index.lookup("TactileSelfAction",
+                                  self.avail_row["instance_id"])
+        self.assertEqual(entry["status"], "available")
+        self.assertEqual(entry["dataset"], self.avail_row["dataset"])
+        self.assertEqual(entry["instance_id"], self.avail_row["instance_id"])
+        self.assertEqual(entry["subject"], self.avail_row["subject"])
+        self.assertEqual(int(entry["frame_start"]),
+                         int(float(self.avail_session["frame_start"])))
+        self.assertEqual(int(entry["frame_end"]),
+                         int(float(self.avail_session["frame_end"])))
+        self.assertAlmostEqual(float(entry["frame_start"]),
+                               float(self.avail_row["frame_start"]), 9)
+        self.assertAlmostEqual(float(entry["frame_end"]),
+                               float(self.avail_row["frame_end"]), 9)
+        self.assertAlmostEqual(
+            float(entry["time_start_s"]),
+            float(self.avail_session["time_start_s"]), 9)
+        self.assertAlmostEqual(
+            float(entry["time_end_s"]),
+            float(self.avail_session["time_end_s"]), 9)
+        self.assertAlmostEqual(float(entry["s_n"]),
+                               float(self.avail_row["s_n"]), 9)
+        self.assertAlmostEqual(float(entry["s_n"]),
+                               float(self.avail_session["s_n"]), 9)
+        array_key = self.avail_row["array_key"]
+        np.testing.assert_array_equal(
+            entry["B"], np.asarray(self.npz[f"B__{array_key}"]))
+        np.testing.assert_array_equal(
+            entry["V_B"], np.asarray(self.npz[f"V_B__{array_key}"]))
+        self.assertAlmostEqual(
+            float(np.sum(entry["B"].astype(np.float64))),
+            float(entry["s_n"]), places=3)
+        self.assertEqual(entry["reference"]["reference_protocol"],
+                         RR.PROTOCOL_IN_SAMPLE_REL_QS)
+        self.assertFalse(entry["independent_of_instance"])
+        self.assertFalse(entry["formal_independent_static_reference"])
+        self.assertFalse(entry["reference"][
+            "independent_of_instance"])
+        self.assertFalse(entry["reference"][
+            "is_formal_independent_static_reference"])
+        self.assertTrue(all(bool(v) for k, v in entry["verification"].items()
+                            if k.endswith(("_matches",
+                                           "_matches_session"))))
+        self.assertTrue(entry["verification"]["B_finite"])
+        self.assertTrue(entry["reference"]["note"].startswith(
+            "per-session in-sample"))
+        # Old whole-instance mean protocol is never used by the new index.
+        self.assertNotEqual(entry["reference_protocol"],
+                            RR.PROTOCOL_LEGACY_MEAN)
+
+    def test_missing_reference_has_no_b_s_bk_and_no_fallback(self):
+        iid = self.missing_session["instance_id"]
+        ds = self.missing_session["dataset"]
+        entry = self.index.lookup(ds, iid)
+        self.assertEqual(entry["status"], "missing_reference")
+        self.assertEqual(entry["missing_reason"],
+                         self.missing_session["missing_reason"])
+        self.assertIsNone(entry["B"])
+        self.assertIsNone(entry["V_B"])
+        self.assertIsNone(entry["s_n"])
+        self.assertIsNone(entry["array_key"])
+        self.assertFalse(entry["reference"]["valid"])
+        self.assertEqual(entry["reference"]["status"], "missing_reference")
+        self.assertIsNone(entry["reference"]["B"])
+        self.assertIsNone(entry["reference"]["V_B"])
+        self.assertIsNone(entry["reference"]["s"])
+        self.assertFalse(entry["verification"]["B_generated"])
+        self.assertFalse(entry["verification"]["V_B_generated"])
+        self.assertFalse(entry["verification"]["s_n_generated"])
+        self.assertNotIn((ds, iid), self.index.b_s_by_key)
+        # The original complete HAR instance is retained in the task cache.
+        cache_dir = os.path.join(SD.DEFAULT_SEQUENCE_DATA_ROOT, "T1024", ds)
+        if os.path.exists(cache_dir):
+            cache = SD.SequenceCache(cache_dir)
+            ids = {str(x) for x in cache.meta["instance_id"]}
+            self.assertIn(iid, ids)
+
+    def test_missing_reference_treatments_and_independent_treatments(self):
+        loaded = _synthetic_loaded_self(N=36, seed=5)
+        X_before = loaded["X"].copy()
+        comps, ctx_native, sensor, refs = SC.compute_native_components(
+            loaded, component_ids=SC.REPRESENTATIVE_COMPONENTS,
+            project_root=SD.DEFAULT_PROJECT_ROOT)
+        missing_entry = self.index.lookup(
+            self.missing_session["dataset"],
+            self.missing_session["instance_id"])
+        ctx_missing = SC.build_treatment_context(
+            loaded, sensor, reference=missing_entry["reference"],
+            reference_protocol=RR.PROTOCOL_IN_SAMPLE_REL_QS_MISSING)
+        for cid in SC.REPRESENTATIVE_COMPONENTS:
+            item = comps[cid]
+            props = TT.component_properties(cid)
+            for tid in _planned_treatments_for_test(cid):
+                params = None
+                if tid == "N_H":
+                    rm = sensor.get("region_masks")
+                    if rm is not None and np.asarray(rm).ndim == 3:
+                        rnames = sensor.get("region_names") or []
+                        rm_arr = np.asarray(rm, dtype=bool)
+                        params = {
+                            "region_mask": rm_arr[-1],
+                            "region_name": (str(rnames[-1])
+                                            if len(rnames) == len(rm_arr)
+                                            else "last_region")}
+                res = SC.apply_sequence_treatment(
+                    tid, cid, item, ctx_missing, params=params,
+                    shared_split_id=loaded["record"]["instance_id"],
+                    reference_protocol=RR.PROTOCOL_IN_SAMPLE_REL_QS_MISSING)
+                if tid in ("N_s", "N_B"):
+                    self.assertEqual(res["status"], "missing_reference",
+                                     (cid, tid, res.get("reason")))
+                    self.assertIsNone(res.get("X_tilde"))
+                    self.assertIsNone(res.get("V_tilde"))
+                    self.assertNotIn("b_k", res.get("refs", {}))
+                    self.assertNotIn("s", res.get("refs", {}))
+                    self.assertTrue(str(res.get("reason") or "").strip())
+                else:
+                    self.assertIn(res["status"],
+                                  TT.EVALUABLE_TREATMENT_STATUSES,
+                                  (cid, tid, res["status"]))
+                    self.assertIsNotNone(res.get("X_tilde"), (cid, tid))
+                    self.assertIsNotNone(res.get("V_tilde"), (cid, tid))
+                    # Non-reference treatments remain evaluable and can be
+                    # adapted/normalized into finite encoder data.
+                    ad = SC.adapt_component_result(
+                        cid, item["spec"], res["X_tilde"], res["V_tilde"],
+                        loaded["meta"], 32)
+                    if ad.get("adapted_available") and \
+                            ad.get("X_adapted") is not None:
+                        normd = ENC.normalize_adapted_component_data(
+                            cid, item["spec"], ad.get("adaptation_policy"),
+                            ad["X_adapted"], ad.get("V_adapted"))
+                        self.assertTrue(normd["usable"], (cid, tid, normd))
+        # Original loaded/sample arrays and record are retained unchanged.
+        np.testing.assert_array_equal(loaded["X"], X_before)
+        self.assertEqual(loaded["record"]["instance_id"],
+                         "SyntheticSelf:S5:S5011")
+        # Explicit formal missing context also keeps N_s/N_B missing.
+        ctx_formal = SC.build_treatment_context(
+            loaded, sensor, reference=None,
+            reference_protocol=RR.PROTOCOL_FORMAL_MISSING)
+        for cid, tid in (("field.full", "N_s"), ("field.full", "N_B")):
+            res = SC.apply_sequence_treatment(
+                tid, cid, comps[cid], ctx_formal,
+                reference_protocol=RR.PROTOCOL_FORMAL_MISSING)
+            self.assertEqual(res["status"], "missing_reference")
+            self.assertIsNone(res.get("X_tilde"))
+            self.assertFalse(res[
+                "reference_is_formal_independent_static_reference"])
+
+    def test_reference_helper_safe_under_invalid_nan_zero_partial(self):
+        loaded = _synthetic_loaded_self(N=36, seed=7)
+        ref, info = SC.make_in_sample_reference_control(
+            loaded["X"], loaded["V"])
+        self.assertTrue(bool(ref["valid"]))
+        np.testing.assert_allclose(
+            ref["B"], loaded["X"].mean(axis=0), rtol=1e-6, atol=1e-5)
+        self.assertTrue(bool(ref["V_B"].all()))
+        self.assertFalse(info["partial_validity"])
+        # Partial invalid: some frames invalid/NaN; mean over valid only.
+        Xp = loaded["X"].copy()
+        Vp = loaded["V"].copy()
+        Vp[5, :, :, :] = False
+        Xp[5, :, :, :] = np.nan
+        Vp[10, 0, 0, 0] = False
+        Xp[10, 0, 0, 0] = np.nan
+        refp, infop = SC.make_in_sample_reference_control(Xp, Vp)
+        self.assertTrue(bool(refp["valid"]))
+        self.assertTrue(bool(infop["partial_validity"]))
+        self.assertTrue(bool(refp["V_B"].all()))
+        # exact per-cell mean over valid finite observations
+        obs_valid = Vp & np.isfinite(Xp)
+        exp_B = np.where(
+            obs_valid.sum(axis=0) > 0,
+            np.where(obs_valid, Xp, 0).sum(axis=0) /
+            np.maximum(obs_valid.sum(axis=0), 1),
+            0.0)
+        np.testing.assert_allclose(refp["B"], exp_B, rtol=1e-5, atol=1e-4)
+        # Cell with no valid observations anywhere in time -> V_B False,
+        # B=0 stored only, valid reference still computed over other cells.
+        Xc = loaded["X"].copy()
+        Vc = loaded["V"].copy()
+        Vc[:, 0, 0, 0] = False
+        Xc[:, 0, 0, 0] = np.nan
+        refc, infoc = SC.make_in_sample_reference_control(Xc, Vc)
+        self.assertTrue(bool(refc["valid"]))
+        self.assertFalse(bool(refc["V_B"][0, 0, 0]))
+        self.assertEqual(float(refc["B"][0, 0, 0]), 0.0)
+        # All invalid -> explicit missing reference, no B/s fabricated.
+        Vall = np.zeros_like(loaded["V"], dtype=bool)
+        refall, infoall = SC.make_in_sample_reference_control(
+            loaded["X"], Vall)
+        self.assertFalse(bool(refall["valid"]))
+        self.assertEqual(refall["status"], "missing_reference")
+        self.assertIsNone(refall["B"])
+        self.assertIsNone(refall["V_B"])
+        self.assertIsNone(refall["s"])
+        ctx_all = SC.build_treatment_context(
+            loaded, {}, reference=refall,
+            reference_protocol="legacy_invalid_test")
+        # Non-reference treatments still work; N_s/N_B stay missing.
+        comps, ctx_native, sensor, refs = SC.compute_native_components(
+            loaded, component_ids=["field.full", "field.mean"],
+            project_root=SD.DEFAULT_PROJECT_ROOT)
+        ctx_all = SC.build_treatment_context(
+            loaded, sensor, reference=refall,
+            reference_protocol="legacy_invalid_test")
+        for cid in ("field.full", "field.mean"):
+            r0 = SC.apply_sequence_treatment("N0", cid, comps[cid], ctx_all)
+            self.assertEqual(r0["status"], "identity")
+            self.assertIsNotNone(r0.get("X_tilde"))
+            rz = SC.apply_sequence_treatment("N_z", cid, comps[cid], ctx_all)
+            self.assertIn(rz["status"], TT.EVALUABLE_TREATMENT_STATUSES)
+            rs = SC.apply_sequence_treatment("N_s", cid, comps[cid], ctx_all)
+            self.assertEqual(rs["status"], "missing_reference")
+            self.assertIsNone(rs.get("X_tilde"))
+            rb = SC.apply_sequence_treatment("N_B", cid, comps[cid], ctx_all)
+            self.assertEqual(rb["status"], "missing_reference")
+            self.assertIsNone(rb.get("X_tilde"))
+        # Zero amplitude -> explicit invalid reference, no crash.
+        refz, infoz = SC.make_in_sample_reference_control(
+            np.zeros_like(loaded["X"]), loaded["V"])
+        self.assertFalse(bool(refz["valid"]))
+        self.assertIn(refz["status"],
+                      ("invalid_reference", "missing_reference"))
+        self.assertIsNone(refz["B"])
+        self.assertIsNone(refz["s"])
+        # All NaN -> explicit missing/invalid reference, no crash.
+        refn, infon = SC.make_in_sample_reference_control(
+            np.full_like(loaded["X"], np.nan), loaded["V"])
+        self.assertFalse(bool(refn["valid"]))
+        self.assertIsNone(refn["B"])
+        self.assertIsNone(refn["s"])
+        # Malformed shape -> explicit invalid record, no crash.
+        refm, infom = SC.make_in_sample_reference_control(
+            np.zeros((2, 3), dtype=np.float32),
+            np.ones((2, 3), dtype=bool))
+        self.assertFalse(bool(refm["valid"]))
+        self.assertEqual(refm["status"], "invalid_reference")
+
+
+class TestComponentEncoderTemplates(unittest.TestCase):
+    def test_template_inference_and_lowdim_identity_retain(self):
+        cases = [
+            ("field.full", "spatiotemporal_field", "continuous",
+             "continuous_fft_resample", (1024, 2, 4, 12),
+             "SpatioTemporalEncoder", True),
+            ("load.total", "time_curve", "continuous",
+             "continuous_fft_resample", (1024, 2),
+             "TimeCurveEncoder", True),
+            ("field.mean", "static_field", "continuous",
+             "static_or_lowdim_no_temporal_expansion", (2, 4, 12),
+             "StaticFieldEncoder", False),
+            ("time.contact_duration_foot", "low_dim", "continuous",
+             "static_or_lowdim_no_temporal_expansion", (2,),
+             "LowDimEncoder", False),
+            ("mask.contact", "spatiotemporal_field", "binary",
+             "binary_nearest_native", (1024, 2, 1, 16),
+             "SpatioTemporalEncoder", True),
+        ]
+        for cid, out_cfg, kind, policy, shape, tpl, temporal in cases:
+            ti = ENC.infer_component_encoder_template(
+                cid, {"output_config": out_cfg, "kind": kind}, policy,
+                shape)
+            self.assertEqual(ti["template"], tpl, cid)
+            self.assertEqual(ti["preserves_temporal_order"], temporal, cid)
+            self.assertEqual(ti["temporal_encoder"], temporal, cid)
+            self.assertEqual(ti["time_length"],
+                             shape[0] if temporal else None, cid)
+            if cid == "mask.contact":
+                self.assertTrue(ti["is_binary"])
+                self.assertEqual(ti["loss_type"], "bce_with_logits")
+            if tpl == "LowDimEncoder":
+                self.assertTrue(ti["learned_compression"] is False)
+                self.assertEqual(ti["lowdim_mode"], "identity_retain")
+                self.assertEqual(ti["loss_type"], "none_identity_retain")
+        # Low-dim direct retention as main reference: no parameters, exact.
+        ti = ENC.infer_component_encoder_template(
+            "time.contact_duration_foot",
+            {"output_config": "low_dim", "kind": "continuous"},
+            "static_or_lowdim_no_temporal_expansion", (2,))
+        x1 = np.asarray([[1.0, 2.0], [3.0, 4.0]], dtype=np.float32)
+        x2 = np.asarray([[5.0, 6.0]], dtype=np.float32)
+        f = ENC.fit_component_encoder(
+            list(x1), [None, None], list(x2), [None], ti,
+            {"lowdim_mode": "identity_retain"}, seed=0, device="cpu")
+        self.assertEqual(f.n_parameters, 0)
+        self.assertTrue(f.identity_retain)
+        self.assertFalse(f.learned_compression)
+        self.assertEqual(f.latent_dim, 2)
+        z = f.encode_batch(list(x1))
+        np.testing.assert_array_equal(z, x1)
+        rec, logits = f.reconstruct_batch(list(x1))
+        np.testing.assert_array_equal(rec, x1)
+        self.assertIsNone(logits)
+        m = f.reconstruction_metrics(list(x1))
+        self.assertEqual(m["relative_l2_error"], 0.0)
+        self.assertTrue(f.summary()["labels_used_for_encoder_fit"] is False)
+        # Optional learned low-dim compression is separate from the main path.
+        fm = ENC.fit_component_encoder(
+            list(x1), [None, None], list(x2), [None], ti,
+            {"lowdim_mode": "mlp_compression", "max_epochs": 1,
+             "max_steps_per_epoch": 1, "latent_dim": 1,
+             "lowdim_mlp_hidden": 4}, seed=0, device="cpu")
+        self.assertGreater(fm.n_parameters, 0)
+        self.assertFalse(fm.identity_retain)
+        self.assertTrue(fm.learned_compression)
+        self.assertEqual(fm.summary()["lowdim_mode"], "mlp_compression")
+
+    def test_waveform_discrimination_T1024_and_temporal_information(self):
+        old_threads = torch.get_num_threads()
+        torch.set_num_threads(1)
+        try:
+            T = 1024
+            # Two waveforms with identical global mean and identical 16-block
+            # means (all zero), differing only in within-block waveform.
+            phase = (np.arange(T) % 64) < 32
+            xA = np.where(phase, 1.0, -1.0).astype(np.float32)[:, None]
+            xB = -xA
+            block_means_A = xA.reshape(16, 64, 1).mean(axis=1)
+            block_means_B = xB.reshape(16, 64, 1).mean(axis=1)
+            np.testing.assert_allclose(block_means_A, block_means_B,
+                                       atol=1e-7)
+            self.assertAlmostEqual(float(xA.mean()), float(xB.mean()), 7)
+            ti = ENC.infer_component_encoder_template(
+                "load.total",
+                {"output_config": "time_curve", "kind": "continuous"},
+                "continuous_fft_resample", (T, 1))
+            cfg = {"max_epochs": 1, "max_steps_per_epoch": 1,
+                   "latent_dim": 4, "temporal_hidden": 4,
+                   "temporal_hidden2": 8, "decoder_channels": 4}
+            f = ENC.fit_component_encoder(
+                [xA, xB], [None, None], [xA, xB], [None, None], ti, cfg,
+                seed=0, device="cpu")
+            s = f.summary()
+            self.assertEqual(s["template"], "TimeCurveEncoder")
+            self.assertEqual(s["time_length"], T)
+            self.assertTrue(s["preserves_temporal_order"])
+            self.assertTrue(s["temporal_encoder"])
+            self.assertIs(s["labels_used_for_encoder_fit"], False)
+            self.assertIs(s["encoder_frozen_before_readout"], True)
+            z = f.encode_batch([xA, xB])
+            self.assertEqual(z.shape, (2, 4))
+            self.assertFalse(np.allclose(z[0], z[1], atol=1e-6))
+            self.assertGreater(float(np.linalg.norm(z[0] - z[1])), 1e-5)
+            rec, logits = f.reconstruct_batch([xA, xB])
+            self.assertIsNone(logits)
+            self.assertEqual(rec.shape, (2, T, 1))
+            self.assertGreater(float(np.max(np.abs(rec[0] - rec[1]))), 1e-6)
+            m = f.reconstruction_metrics([xA, xB])
+            self.assertTrue(np.isfinite(m["relative_l2_error"]))
+            self.assertEqual(m["n_total_elements"], 2 * T)
+            # SpatioTemporalEntry template consumes full T=1024 sequence and
+            # retains temporal structure (sensitivity to a single late frame).
+            ti_sp = ENC.infer_component_encoder_template(
+                "field.full",
+                {"output_config": "spatiotemporal_field",
+                 "kind": "continuous"}, "continuous_fft_resample",
+                (T, 2, 1, 2))
+            self.assertEqual(ti_sp["template"], "SpatioTemporalEncoder")
+            model = ENC.SpatioTemporalAutoencoder(
+                (T, 2, 1, 2), latent_dim=4, spatial_hidden=2,
+                temporal_hidden=4, temporal_hidden2=8,
+                decoder_channels=4)
+            x = torch.zeros(1, T, 2, 1, 2)
+            with torch.no_grad():
+                z0, rec0 = model(x)
+                x2 = x.clone()
+                x2[0, -1, 0, 0, 0] = 5.0
+                z1, rec1 = model(x2)
+            self.assertEqual(tuple(z0.shape), (1, 4))
+            self.assertEqual(tuple(rec0.shape), (1, T, 2, 1, 2))
+            self.assertFalse(torch.allclose(z0, z1))
+            self.assertFalse(torch.allclose(rec0, rec1))
+        finally:
+            torch.set_num_threads(old_threads)
+
+
+class TestCommonSubsetPairedEvaluation(unittest.TestCase):
+    def _template_info(self):
+        return ENC.infer_component_encoder_template(
+            "time.contact_duration_foot",
+            {"output_config": "low_dim", "kind": "continuous"},
+            "static_or_lowdim_no_temporal_expansion", (2,))
+
+    def _readout_cfg(self):
+        return {"steps": 4, "lr": 0.05, "weight_decay": 1e-2,
+                "eval_every": 2, "nonlinear_readout": False}
+
+    def test_partial_invalid_missing_reference_common_subset_and_training(self):
+        ti = self._template_info()
+        # 3 train, 2 val, 2 test with unique global indices.
+        before = []
+        after = []
+        labels = {"t1": 0, "t2": 0, "t3": 1, "v1": 1, "v2": 0,
+                  "e1": 0, "e2": 1}
+        side_by_id = {"t1": "train", "t2": "train", "t3": "train",
+                      "v1": "val", "v2": "val", "e1": "test", "e2": "test"}
+        for gi, iid in enumerate(["t1", "t2", "t3", "v1", "v2", "e1", "e2"]):
+            side = side_by_id[iid]
+            base_arr = np.asarray([float(gi), 1.0], dtype=np.float32)
+            before.append(_lowdim_entry(
+                iid, side, gi, labels[iid], base_arr,
+                status="identity", adapted=True, usable=True,
+                template_info=ti))
+            if iid == "t2":
+                after.append(_lowdim_entry(
+                    iid, side, gi, labels[iid], None,
+                    status="missing_reference", adapted=False, usable=False,
+                    reason="positive static reference amplitude s is "
+                           "unavailable",
+                    template_info=None))
+            elif iid == "v2":
+                after.append(_lowdim_entry(
+                    iid, side, gi, labels[iid], None,
+                    status="applied", adapted=False, usable=False,
+                    reason="native_only_incomplete_validity",
+                    template_info=None))
+            elif iid == "e2":
+                after.append(_lowdim_entry(
+                    iid, side, gi, labels[iid], None,
+                    status="not_applicable", adapted=False, usable=False,
+                    reason="not_applicable",
+                    template_info=None))
+            else:
+                after.append(_lowdim_entry(
+                    iid, side, gi, labels[iid], base_arr * 0.5,
+                    status="applied", adapted=True, usable=True,
+                    template_info=ti))
+        common = EV.common_subsets(
+            before, after,
+            expected_side_counts={"train": 3, "val": 2, "test": 2})
+        self.assertEqual(common["common_ids_by_side"]["train"],
+                         ["t1", "t3"])
+        self.assertEqual(common["common_ids_by_side"]["val"], ["v1"])
+        self.assertEqual(common["common_ids_by_side"]["test"], ["e1"])
+        st = common["summary"]["train"]
+        self.assertEqual(st["n_before_usable"], 3)
+        self.assertEqual(st["n_after_usable"], 2)
+        self.assertEqual(st["n_common"], 2)
+        self.assertAlmostEqual(st["common_coverage_of_before_usable"],
+                               2 / 3)
+        self.assertAlmostEqual(st["common_coverage_of_after_usable"], 1.0)
+        self.assertAlmostEqual(st["common_coverage_of_expected_split"],
+                               2 / 3)
+        self.assertIn("treatment_status:missing_reference",
+                      st["after_exclusion_reason_counts"])
+        self.assertEqual(common["summary"]["val"][
+            "after_exclusion_reason_counts"].get(
+                "adapted_unavailable:native_only_incomplete_validity"), 1)
+        self.assertIn("treatment_status:not_applicable",
+                      common["summary"]["test"][
+                          "after_exclusion_reason_counts"])
+        self.assertTrue(st["common_ids_hash"])
+        self.assertNotEqual(st["before_usable_ids_hash"],
+                            st["after_usable_ids_hash"])
+
+        res = EV.run_common_pair_experiment(
+            ("time.contact_duration_foot", "N_s", "in_sample_control"),
+            before, after, ["c0", "c1"],
+            encoder_config={"lowdim_mode": "identity_retain"},
+            readout_config=self._readout_cfg(), device="cpu", seed=0,
+            expected_side_counts={"train": 3, "val": 2, "test": 2})
+        self.assertEqual(res["status"], "ok")
+        self.assertEqual(res["common_ids"]["train"], ["t1", "t3"])
+        self.assertEqual(res["common_ids"]["val"], ["v1"])
+        self.assertEqual(res["common_ids"]["test"], ["e1"])
+        for side, expected_ids in (
+                ("train", ["t1", "t3"]), ("val", ["v1"]),
+                ("test", ["e1"])):
+            bis = res["branch_input_subsets"][side]
+            self.assertEqual(bis["before"], expected_ids)
+            self.assertEqual(bis["after"], expected_ids)
+            self.assertEqual(bis["common"], expected_ids)
+            self.assertTrue(bis["before_equals_after"])
+            actual_before = [
+                e["instance_id"]
+                for e in res["branches"]["before"][f"{side}_entries"]]
+            actual_after = [
+                e["instance_id"]
+                for e in res["branches"]["after"][f"{side}_entries"]]
+            self.assertEqual(actual_before, expected_ids)
+            self.assertEqual(actual_after, expected_ids)
+        flat = res["flat_metrics"]
+        self.assertEqual(flat["status"], "ok")
+        self.assertTrue(flat["outer_test_evaluated"])
+        self.assertFalse(flat["outer_test_used_for_model_selection"])
+        self.assertFalse(flat["test_labels_used_for_fit_or_selection"])
+        self.assertFalse(flat["before_encoder_labels_used_for_fit"])
+        self.assertFalse(flat["after_encoder_labels_used_for_fit"])
+        self.assertIsNotNone(flat["after_linear_readout_outer_test_ce"])
+        self.assertIsNotNone(flat["outer_test_no_input_prior_ce"])
+        self.assertTrue(flat["paired_vs_N0_common_support_identical"])
+        self.assertEqual(flat["paired_vs_N0_n_common_val"], 1)
+        self.assertEqual(flat["paired_vs_N0_outer_test_n_common"], 1)
+        self.assertEqual(res["common_summary"]["all_common_n"], 4)
+        self.assertFalse(res["identity_reused"])
+
+    def test_all_valid_and_identity_reuse_and_empty_common_skip(self):
+        ti = self._template_info()
+        labels = {"t1": 0, "t2": 1, "v1": 0, "e1": 1}
+        side_by_id = {"t1": "train", "t2": "train", "v1": "val",
+                      "e1": "test"}
+        entries = []
+        for gi, iid in enumerate(["t1", "t2", "v1", "e1"]):
+            arr = np.asarray([float(gi), 1.0], dtype=np.float32)
+            entries.append(_lowdim_entry(
+                iid, side_by_id[iid], gi, labels[iid], arr,
+                status="identity", adapted=True, usable=True,
+                template_info=ti))
+        # All-valid identity N0 case: before == after reused exactly.
+        res_n0 = EV.run_common_pair_experiment(
+            ("time.contact_duration_foot", "N0", "not_applicable"),
+            entries, entries, ["c0", "c1"],
+            encoder_config={"lowdim_mode": "identity_retain"},
+            readout_config=self._readout_cfg(), device="cpu", seed=0,
+            expected_side_counts={"train": 2, "val": 1, "test": 1})
+        self.assertEqual(res_n0["status"], "ok")
+        self.assertTrue(res_n0["identity_reused"])
+        self.assertTrue(res_n0["identity_exact_match"])
+        self.assertEqual(res_n0["identity_max_abs_diff"], 0.0)
+        flat = res_n0["flat_metrics"]
+        self.assertEqual(flat["paired_vs_N0_val_accuracy_delta"], 0.0)
+        self.assertEqual(flat["paired_vs_N0_outer_test_prediction_agreement"],
+                         1.0)
+        self.assertEqual(res_n0["common_ids"]["train"], ["t1", "t2"])
+        self.assertEqual(res_n0["common_ids"]["val"], ["v1"])
+        self.assertEqual(res_n0["common_ids"]["test"], ["e1"])
+        # All-valid non-identity before/after still trains both on same ids.
+        after = []
+        for e in entries:
+            e2 = copy.deepcopy(e)
+            e2["treatment_status"] = "applied"
+            e2["encoder_array"] = e["encoder_array"] * 2.0
+            after.append(e2)
+        res_ok = EV.run_common_pair_experiment(
+            ("time.contact_duration_foot", "N_z", "not_applicable"),
+            entries, after, ["c0", "c1"],
+            encoder_config={"lowdim_mode": "identity_retain"},
+            readout_config=self._readout_cfg(), device="cpu", seed=0,
+            expected_side_counts={"train": 2, "val": 1, "test": 1})
+        self.assertEqual(res_ok["status"], "ok")
+        self.assertFalse(res_ok["identity_reused"])
+        for side, ids in (("train", ["t1", "t2"]), ("val", ["v1"]),
+                          ("test", ["e1"])):
+            self.assertEqual(
+                [e["instance_id"] for e in
+                 res_ok["branches"]["before"][f"{side}_entries"]], ids)
+            self.assertEqual(
+                [e["instance_id"] for e in
+                 res_ok["branches"]["after"][f"{side}_entries"]], ids)
+        # Empty common train/val/test (all after missing_reference) -> skip.
+        after_empty = []
+        for e in entries:
+            e2 = copy.deepcopy(e)
+            e2["treatment_status"] = "missing_reference"
+            e2["adapted_available"] = False
+            e2["encoder_array"] = None
+            e2["encoder_template_info"] = None
+            e2["encoder_data_usable"] = False
+            e2["encoder_reason"] = "missing_reference"
+            after_empty.append(e2)
+        res_empty = EV.run_common_pair_experiment(
+            ("time.contact_duration_foot", "N_s", "in_sample_control"),
+            entries, after_empty, ["c0", "c1"],
+            encoder_config={"lowdim_mode": "identity_retain"},
+            readout_config=self._readout_cfg(), device="cpu", seed=0,
+            expected_side_counts={"train": 2, "val": 1, "test": 1})
+        self.assertEqual(res_empty["status"], "insufficient_data")
+        self.assertIn("common_train_empty", res_empty["skip_reason"])
+        self.assertIn("common_val_empty", res_empty["skip_reason"])
+        self.assertIn("common_test_empty", res_empty["skip_reason"])
+        self.assertIsNone(res_empty["branches"])
+        self.assertIsNone(res_empty["flat_metrics"]["outer_test_accuracy"])
+        self.assertIsNone(res_empty["flat_metrics"][
+            "after_linear_readout_val_accuracy"])
+        self.assertIsNone(res_empty["flat_metrics"][
+            "after_self_recon_val_relative_l2_error"])
+        self.assertFalse(res_empty["outer_test_evaluated"])
+        self.assertTrue(res_empty["flat_metrics"]["metrics_status"].startswith(
+            "insufficient_data"))
+        for side, ids in (("train", ["t1", "t2"]), ("val", ["v1"]),
+                          ("test", ["e1"])):
+            self.assertEqual(res_empty["common_ids"][side], [])
+            self.assertEqual(
+                res_empty["branch_input_subsets"][side]["before"], [])
+        # Common train present but val empty -> still insufficient_data.
+        after_val_empty = copy.deepcopy(after)
+        for e in after_val_empty:
+            if e["instance_id"] == "v1":
+                e["treatment_status"] = "missing_reference"
+                e["adapted_available"] = False
+                e["encoder_array"] = None
+                e["encoder_template_info"] = None
+                e["encoder_data_usable"] = False
+        res_ve = EV.run_common_pair_experiment(
+            ("time.contact_duration_foot", "N_s", "in_sample_control"),
+            entries, after_val_empty, ["c0", "c1"],
+            encoder_config={"lowdim_mode": "identity_retain"},
+            readout_config=self._readout_cfg(), device="cpu", seed=0,
+            expected_side_counts={"train": 2, "val": 1, "test": 1})
+        self.assertEqual(res_ve["status"], "insufficient_data")
+        self.assertIn("common_val_empty", res_ve["skip_reason"])
+        self.assertIsNone(res_ve["flat_metrics"]["outer_test_accuracy"])
+
+    def test_component_script_removed_block16_pca_main_encoder(self):
+        path = os.path.join(
+            SD.DEFAULT_PROJECT_ROOT, "DomainBed", "domainbed", "scripts",
+            "run_tactile_sequence_component_experiments.py")
+        if not os.path.exists(path):
+            path = os.path.join(
+                os.path.dirname(os.path.dirname(os.path.dirname(
+                    os.path.dirname(__file__)))),
+                "scripts", "run_tactile_sequence_component_experiments.py")
+        with open(path, encoding="utf-8") as f:
+            src = f.read()
+        self.assertNotIn("def _block_means", src)
+        self.assertNotIn("def pca_and_readout", src)
+        self.assertNotIn("BLOCK_COUNT", src)
+        self.assertIn("SpatioTemporalEncoder", src)
+        self.assertIn("structure-matched component self-reconstruction",
+                      src.lower())
+        self.assertIn("outer_test_evaluated", src)
+        self.assertIn("common_subsets", src)
+        self.assertIn("bilateral_support_relative_qs", src)
+
+
 class TestFormalRunArtifacts(unittest.TestCase):
     """Artifact checks for formal baseline and formal component entries."""
 
@@ -1731,24 +2434,56 @@ class TestFormalRunArtifacts(unittest.TestCase):
         s1_path = os.path.join(out, "stage1_summary.csv")
         if not os.path.exists(s1_path):
             self.skipTest("formal component outputs not generated yet")
-        s1 = json.load(open(os.path.join(
-            out, "stage1_summary.json"), encoding="utf-8"))
-        s2 = json.load(open(os.path.join(
-            out, "stage2_treatment_pairs.json"), encoding="utf-8"))
+        with open(os.path.join(out, "stage1_summary.json"),
+                  encoding="utf-8") as f:
+            s1 = json.load(f)
+        with open(os.path.join(out, "stage2_treatment_pairs.json"),
+                  encoding="utf-8") as f:
+            s2 = json.load(f)
         self.assertEqual(s1["task_version"], SPECS.TASK_VERSION)
         self.assertIs(s1["source_domain_only"], True)
         self.assertIs(s1["outer_test_used_for_model_selection"], False)
+        self.assertIs(s1["outer_test_excluded"], False)
+        self.assertIs(s1["outer_test_evaluated"], True)
+        self.assertIs(s1["legacy_block16_mean_features_used"], False)
+        self.assertIs(s1["legacy_pca_linear_used_as_main_encoder"], False)
+        self.assertIs(s1["encoder_fit_labels_excluded"], True)
         self.assertEqual(len(s1["rows"]), 15 * len(SPECS.DATASET_NAMES))
         self.assertEqual({r["dataset"] for r in s1["rows"]},
                          set(SPECS.DATASET_NAMES))
+        valid_templates = {"SpatioTemporalEncoder", "TimeCurveEncoder",
+                           "StaticFieldEncoder", "LowDimEncoder"}
         for r in s1["rows"]:
             self.assertEqual(int(r["fold"]), 0)
             self.assertEqual(int(r["target_T"]), 1024)
             self.assertIs(r["source_domain_only"], True)
             self.assertIs(r["outer_test_used_for_model_selection"], False)
-            self.assertTrue(r["outer_test_excluded"])
+            self.assertIs(r["outer_test_excluded"], False)
             self.assertTrue(r["native_physical_identity_checks_all_passed"])
             self.assertEqual(r["task_version"], SPECS.TASK_VERSION)
+            self.assertNotIn("pca_k", r)
+            self.assertIs(r["encoder_labels_used_for_fit"], False)
+            self.assertTrue(r["common_branch_subsets_identical"])
+            self.assertIsNotNone(r["common_train_ids_hash"])
+            self.assertIsNotNone(r["common_val_ids_hash"])
+            self.assertIsNotNone(r["common_test_ids_hash"])
+            if r["common_status"] == "ok":
+                self.assertIn(r["after_encoder_template"], valid_templates)
+                self.assertIsNotNone(r["after_encoder_n_parameters"])
+                self.assertIs(r["outer_test_evaluated"], True)
+                self.assertIsNotNone(r["outer_test_accuracy"])
+                self.assertIsNotNone(r["outer_test_ce"])
+                self.assertIsNotNone(
+                    r["outer_test_macro_f1_present_classes"])
+                self.assertIsNotNone(
+                    r["outer_test_class_coverage_fraction"])
+                self.assertIsNotNone(r["outer_test_no_input_prior_ce"])
+                self.assertIsNotNone(
+                    r["outer_test_no_input_prior_accuracy"])
+                self.assertGreater(int(r["n_common_test"]), 0)
+            else:
+                self.assertEqual(r["metrics_status"].split(":")[0],
+                                 "insufficient_data")
         self.assertGreater(len(s2["rows"]), len(s1["rows"]))
         # N_H / N0 / N_z / N_L / N_static_total stage-2 pairs present and
         # N_s/N_B split into formal missing_reference vs in-sample control
@@ -1760,9 +2495,46 @@ class TestFormalRunArtifacts(unittest.TestCase):
         self.assertTrue(any(t[1] == "N_z" for t in tids))
         self.assertTrue(any(t[1] == "N_L" for t in tids))
         self.assertTrue(any(t[1] == "N_static_total" for t in tids))
+        in_sample_missing_rows = 0
         for r in s2["rows"]:
             self.assertIs(r["source_domain_only"], True)
             self.assertIs(r["outer_test_used_for_model_selection"], False)
+            self.assertIs(r["outer_test_excluded"], False)
+            self.assertIs(r["test_labels_used_for_fit_or_selection"], False)
+            self.assertIs(r["encoder_labels_used_for_fit"], False)
+            self.assertTrue(r["common_branch_subsets_identical"])
+            if r["common_status"] == "ok":
+                self.assertEqual(r["n_common_val"],
+                                 r["paired_vs_N0_n_common_val"])
+                self.assertEqual(r["n_common_test"],
+                                 r["paired_vs_N0_outer_test_n_common"])
+                self.assertIs(r["outer_test_evaluated"], True)
+                self.assertIsNotNone(r["outer_test_accuracy"])
+                self.assertIsNotNone(r["outer_test_ce"])
+                self.assertIsNotNone(r["outer_test_macro_f1_present_classes"])
+                self.assertIsNotNone(r[
+                    "outer_test_class_coverage_fraction"])
+                self.assertIsNotNone(r["outer_test_no_input_prior_ce"])
+                self.assertIsNotNone(r["outer_test_no_input_prior_accuracy"])
+                self.assertGreater(int(r["n_common_train"]), 0)
+                self.assertGreater(int(r["n_common_val"]), 0)
+                self.assertGreater(int(r["n_common_test"]), 0)
+                self.assertGreaterEqual(
+                    float(r["common_train_coverage_of_split"]), 0.0)
+                self.assertLessEqual(
+                    float(r["common_train_coverage_of_split"]), 1.0)
+                self.assertIn(r["after_encoder_template"],
+                              {"SpatioTemporalEncoder", "TimeCurveEncoder",
+                               "StaticFieldEncoder", "LowDimEncoder"})
+                self.assertIsNotNone(r["after_self_recon_val_relative_l2_error"])
+                self.assertIsNotNone(
+                    r["before_self_recon_val_relative_l2_error"])
+                self.assertEqual(r["paired_vs_N0_common_support_identical"],
+                                 True)
+            else:
+                self.assertEqual(r["metrics_status"].split(":")[0],
+                                 "insufficient_data")
+                self.assertIsNone(r["outer_test_accuracy"])
             if r["treatment_id"] in ("N_s", "N_B"):
                 if r["reference_mode"] == "formal_missing_independent_reference":
                     self.assertEqual(r["analysis_label"],
@@ -1770,6 +2542,17 @@ class TestFormalRunArtifacts(unittest.TestCase):
                     self.assertFalse(r["control_only"])
                     self.assertIs(
                         r["formal_static_reference_available"], False)
+                    self.assertEqual(r["treatment_status"],
+                                     "missing_reference")
+                    self.assertEqual(r["reference_protocol"],
+                                     RR.PROTOCOL_FORMAL_MISSING)
+                    self.assertEqual(r["common_status"],
+                                     "insufficient_data")
+                    self.assertEqual(r["n_common_train"], 0)
+                    self.assertEqual(r["n_common_val"], 0)
+                    self.assertEqual(r["n_common_test"], 0)
+                    self.assertIsNone(r["outer_test_accuracy"])
+                    self.assertEqual(r["n_common_train"], 0)
                 else:
                     self.assertEqual(r["reference_mode"],
                                      "in_sample_control")
@@ -1779,15 +2562,147 @@ class TestFormalRunArtifacts(unittest.TestCase):
                         "in_sample_control_only_not_formal_reference")
                     self.assertFalse(r[
                         "reference_is_formal_independent_static_reference"])
+                    self.assertFalse(r["reference_independent_of_instance"])
+                    self.assertTrue(r["reference_protocol"].startswith(
+                        RR.PROTOCOL_IN_SAMPLE_REL_QS))
+                    self.assertNotEqual(r["reference_protocol"],
+                                        RR.PROTOCOL_LEGACY_MEAN)
+                    ref_counts = json.loads(
+                        r["reference_selection_status_counts"])
+                    self.assertEqual(
+                        set(ref_counts.keys()) - {"available",
+                                                  "missing_reference",
+                                                  "not_applicable_no_"
+                                                  "reference_used"},
+                        set())
+                    self.assertTrue(ref_counts)
+                    n_miss = int(r[
+                        "reference_missing_reference_entry_count"])
+                    self.assertGreaterEqual(n_miss, 0)
+                    if n_miss > 0:
+                        in_sample_missing_rows += 1
+                        self.assertIn("missing_reference",
+                                      r["treatment_status"])
+                        if r["common_status"] == "ok":
+                            self.assertNotEqual(r["treatment_status"],
+                                                "missing_reference")
+                    if r["dataset"] == "TactileMovePortAction":
+                        self.assertEqual(
+                            ref_counts.get("available"), 92)
+                        self.assertEqual(n_miss, 0)
+                    if r["dataset"] == "TactileUnderPressureAction":
+                        self.assertEqual(
+                            ref_counts.get("available"), 91)
+                        self.assertEqual(ref_counts.get(
+                            "missing_reference"), 117)
+                        self.assertEqual(n_miss, 117)
+                        if r["common_status"] == "ok":
+                            self.assertLess(
+                                float(r["common_train_coverage_of_split"]),
+                                1.0)
+                            self.assertLess(
+                                float(r["common_val_coverage_of_split"]),
+                                1.0)
+                            self.assertLess(
+                                float(r["common_test_coverage_of_split"]),
+                                1.0)
+                    if r["dataset"] == "TactileSelfAction":
+                        self.assertEqual(
+                            ref_counts.get("available"), 247)
+                        self.assertEqual(ref_counts.get(
+                            "missing_reference"), 2)
+                        self.assertEqual(n_miss, 2)
             if r["treatment_id"] == "N_H":
                 self.assertEqual(r["treatment_status"], "applied")
                 self.assertIsNotNone(r["region_name"])
-        # feature cache index files exist
-        fci = json.load(open(os.path.join(
-            out, "feature_cache_index.json"), encoding="utf-8"))
+            if r["treatment_id"] == "N0" and r["component_id"] == "field.full":
+                self.assertIs(r["identity_reused"], True)
+                self.assertEqual(r["identity_max_abs_diff"], 0.0)
+                self.assertEqual(r["paired_vs_N0_val_accuracy_delta"], 0.0)
+                self.assertEqual(
+                    r["paired_vs_N0_outer_test_prediction_agreement"], 1.0)
+        self.assertGreater(in_sample_missing_rows, 0)
+        # feature cache index files exist with new schema keys
+        with open(os.path.join(out, "feature_cache_index.json"),
+                  encoding="utf-8") as f:
+            fci = json.load(f)
+        self.assertEqual(fci["schema"],
+                         "tactile_sequence_component_feature_cache/v2")
         self.assertGreater(fci["n_files"], 0)
         for f in fci["files"][:20]:
             self.assertTrue(os.path.exists(f["path"]))
+            z = np.load(f["path"])
+            self.assertIn("metadata_json", z.files)
+            self.assertIn("common_train_instance_id", z.files)
+        # reference provenance aggregate + per-fold files
+        with open(os.path.join(out, "reference_provenance.json"),
+                  encoding="utf-8") as f:
+            rprov = json.load(f)
+        self.assertIs(rprov["independent_of_instance"], False)
+        self.assertIs(rprov["formal_independent_static_reference"], False)
+        self.assertIs(rprov["old_full_instance_mean_reference_used"], False)
+        self.assertIn("selection_counts_in_this_fold",
+                      rprov["fold_reference_provenance"][0])
+        self.assertIn("reference_rule", rprov)
+        self.assertIn("missing_reference_rule", rprov)
+        self.assertIn("static_reference_missing",
+                      rprov["missing_reference_rule"])
+        expected_ref_counts = {
+            "TactileSelfAction": (247, 2),
+            "TactileUnderPressureAction": (91, 117),
+            "TactileMovePortAction": (92, 0),
+        }
+        for ds in SPECS.DATASET_NAMES:
+            fdir = os.path.join(out, ds, "fold_0")
+            with open(os.path.join(fdir, "reference_provenance.json"),
+                      encoding="utf-8") as f:
+                fp = json.load(f)
+            cnt = fp["selection_counts_in_this_fold"]
+            self.assertEqual(cnt["available"], expected_ref_counts[ds][0])
+            self.assertEqual(cnt["missing_reference"],
+                             expected_ref_counts[ds][1])
+            self.assertEqual(cnt["verified_available"],
+                             expected_ref_counts[ds][0])
+            self.assertEqual(cnt["verified_missing"],
+                             expected_ref_counts[ds][1])
+            with open(os.path.join(fdir, "reference_selections.csv"),
+                      encoding="utf-8") as f:
+                sel = list(csv.DictReader(f))
+            self.assertEqual(len(sel), sum(expected_ref_counts[ds]))
+            for row in sel:
+                if row["status"] == "available":
+                    self.assertEqual(row["B_present"], "True")
+                    self.assertEqual(row["B_n_generated"], "True")
+                    self.assertEqual(row["s_n_generated"], "True")
+                    self.assertEqual(row["verification_ok"], "True")
+                    self.assertTrue(row["array_key"])
+                    self.assertTrue(row["frame_start"])
+                else:
+                    self.assertEqual(row["status"], "missing_reference")
+                    self.assertEqual(row["B_present"], "False")
+                    self.assertEqual(row["V_B_present"], "False")
+                    self.assertEqual(row["B_n_generated"], "False")
+                    self.assertEqual(row["s_n_generated"], "False")
+                    self.assertTrue(row["missing_reason"])
+                    self.assertEqual(row["verification_ok"], "True")
+        # encoder provenance
+        with open(os.path.join(out, "encoder_provenance.json"),
+                  encoding="utf-8") as f:
+            eprov = json.load(f)
+        self.assertIs(eprov["labels_used_for_encoder_fit"], False)
+        self.assertIs(eprov["legacy_pca_linear_used_as_main_encoder"], False)
+        self.assertIs(eprov["legacy_block16_mean_features_used"], False)
+        self.assertIs(eprov["encoder_frozen_before_readout"], True)
+        self.assertTrue(eprov["encoder_templates"])
+        for t in eprov["encoder_templates"]:
+            self.assertIn(t["template"], valid_templates)
+            if t["template"] == "LowDimEncoder":
+                self.assertEqual(int(t["n_parameters"]), 0)
+                self.assertIs(t["learned_compression"], False)
+        # common coverage rows
+        cov = list(csv.DictReader(open(os.path.join(
+            out, "common_subset_coverage.csv"), encoding="utf-8")))
+        self.assertEqual(len(cov), len(s2["rows"]))
         comp = json.load(open(os.path.join(
             out, "completion_matrix.json"), encoding="utf-8"))
         self.assertEqual(comp["n_folds_completed"], 3)
@@ -1796,16 +2711,45 @@ class TestFormalRunArtifacts(unittest.TestCase):
                                encoding="utf-8"))
         self.assertGreater(queue["n_tasks"], 0)
         self.assertIn("resume_by_dataset", comp)
-        # physical identity checks all passed
+        self.assertTrue(os.path.exists(os.path.join(
+            out, "run_manifest.json")))
+        # physical identity + fold results
         for ds in SPECS.DATASET_NAMES:
-            fr = json.load(open(os.path.join(
-                out, ds, "fold_0", "fold_result.json"), encoding="utf-8"))
+            fdir = os.path.join(out, ds, "fold_0")
+            fr = json.load(open(os.path.join(fdir, "fold_result.json"),
+                                encoding="utf-8"))
             self.assertEqual(fr["status"], "completed")
             self.assertTrue(
                 fr["native_physical_identity_summary"]["all_passed"])
             self.assertTrue(fr["strict_split_cache_binding_validated"])
-            self.assertIs(fr["outer_test_excluded"], True)
-            self.assertGreater(fr["n_test_excluded"], 0)
+            self.assertIs(fr["outer_test_excluded"], False)
+            self.assertIs(fr["outer_test_evaluated"], True)
+            self.assertIs(fr["outer_test_used_for_model_selection"], False)
+            self.assertEqual(fr["n_test_excluded"], 0)
+            self.assertGreater(fr["n_test_used"], 0)
+            self.assertIs(fr["reference_control"][
+                "old_full_instance_mean_reference_used"], False)
+            self.assertIs(fr["reference_control"][
+                "independent_of_instance"], False)
+            self.assertTrue(os.path.exists(os.path.join(
+                fdir, "common_subsets.json")))
+            self.assertTrue(os.path.exists(os.path.join(
+                fdir, "predictions.csv")))
+            cs = json.load(open(os.path.join(
+                fdir, "common_subsets.json"), encoding="utf-8"))
+            self.assertEqual(len(cs["records"]), 83)
+            for rec in cs["records"]:
+                self.assertIn("common_ids", rec)
+                self.assertIn("common_summary", rec)
+                if rec["status"] == "ok":
+                    bis = rec["branch_input_subsets"]
+                    for side in ("train", "val", "test"):
+                        self.assertEqual(bis[side]["before"],
+                                         bis[side]["after"])
+                        self.assertEqual(bis[side]["before"],
+                                         bis[side]["common"])
+                        self.assertEqual(bis[side]["common"],
+                                         rec["common_ids"][side])
 
 
 if __name__ == "__main__":

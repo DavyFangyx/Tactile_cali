@@ -25,11 +25,11 @@ import numpy as np
 import torch
 
 from domainbed import component_analysis as CA
+from domainbed import component_pretrain_utils as TPT
 from domainbed import emg_components as EC
 from domainbed import emg_treatments as ET
 from domainbed import networks
 from domainbed.lib import splits
-from domainbed.scripts import pretrain_component_encoder as TPT
 
 COVERAGE_FIELDS = [
     "n_total", "n_evaluable", "n_train_total", "n_train_evaluable",

@@ -111,7 +111,9 @@ python scripts/verify_setup.py
 ### 4.1 已随仓库提供（唯一已改造的依赖）
 
 - **DomainBed**：基于 https://github.com/facebookresearch/DomainBed commit `b93c22a`。
-- 改造范围：数据层（`tactile_datasets.py`、`tactile_sequence_data.py` 等）、Featurizer（`networks.py`）、划分（`lib/misc.py`、`lib/splits.py`）与入口脚本；`algorithms.py`、`hparams_registry.py`、`model_selection.py`、`sweep.py` 未改。
+- 当前主线：完整序列 HAR（`tactile_sequence_*.py` 与 `scripts/*tactile_sequence*.py`，独立入口）；`algorithms.py`、`hparams_registry.py`、`model_selection.py`、`sweep.py` 未改。
+- 共享部分：`lib/splits.py`、`component_analysis.py`、`component_pretrain_utils.py` 保留供 EMG 模态扩展使用；`networks.py` 保留 EMG 复用的通用成分编码器，自动选型 `Featurizer` 恢复上游分支。
+- 旧窗口触觉数据集注册、旧成分/信息空间模块、旧脚本、旧测试、旧缓存与结果已归档至 `旧实验归档/09_窗口HAR代码与产物清理_20261220/` 并从 active 移除。
 - 所有代码已在 `DomainBed/` 内，无需另拉上游。
 
 ### 4.2 未改造的参考代码（已 gitignore，不随仓库分发）
@@ -158,71 +160,30 @@ PYTHONPATH=. $PY -m domainbed.scripts.build_tactile_sequence_splits
 
 产物：`data/domainbed_tactile_full_sequence/`（instances、T512/T1024/T2048）与 `experiments/full_sequence_har/splits/`。
 
-### 5.2 45 物理成分缓存（第一／二阶段）
+### 5.2 旧窗口 45 物理成分缓存（已归档移除）
 
-成分缓存读取 0.5 s 窗口缓存 `data/domainbed_tactile/`，需先生成窗口缓存：
+旧窗口 `prepare_tactile*.py`、成分缓存 `data/domainbed_tactile_components*` 与结果已归档删除；代码快照、清单与说明见 `旧实验归档/09_窗口HAR代码与产物清理_20261220/`。新完整序列组件的物理算子与处理分别由 `DomainBed/domainbed/tactile_sequence_physics.py`、`tactile_sequence_treatments.py` 提供，配置为 `DomainBed/domainbed/configs/tactile_sequence_components.json`。
 
-```bash
-cd DomainBed
-PYTHONPATH=. $PY -m domainbed.scripts.prepare_tactile \
-  --datasets TactileSelfAction TactileUnderPressureAction TactileMovePortAction \
-  --out_dir ../data/domainbed_tactile
-PYTHONPATH=. $PY -m domainbed.scripts.prepare_tactile_components \
-  --datasets TactileSelfAction TactileUnderPressureAction TactileMovePortAction \
-  --source_dir ../data/domainbed_tactile \
-  --out_dir ../data/domainbed_tactile_components_full
-```
+### 5.3 实验入口
 
-smoke（小样本、45 成分全覆盖；单元测试与 §5.3 预训练示例依赖此缓存）：
-
-```bash
-PYTHONPATH=. $PY -m domainbed.scripts.prepare_tactile_components \
-  --datasets TactileSelfAction TactileUnderPressureAction TactileMovePortAction \
-  --source_dir ../data/domainbed_tactile \
-  --out_dir ../data/domainbed_tactile_components \
-  --max_sessions 3 --max_windows 8
-# 为自采 smoke 缓存生成共享划分（§5.3 预训练示例需要）
-PYTHONPATH=. $PY -m domainbed.scripts.prepare_tactile_components \
-  --datasets TactileSelfAction \
-  --source_dir ../data/domainbed_tactile \
-  --out_dir ../data/domainbed_tactile_components \
-  --max_sessions 3 --max_windows 8 \
-  --save_split_file ../data/domainbed_tactile_components/split_TactileSelfAction.json
-```
-
-### 5.3 后续实验入口
-
-```bash
-cd DomainBed
-# 逐折自重建预训练（必须显式 --fold，默认排除外层测试受试者）
-PYTHONPATH=. $PY -m domainbed.scripts.pretrain_component_encoder \
-  --components_dir ../data/domainbed_tactile_components/TactileSelfAction_components \
-  --components load.total dist.cop time.first_contact mask.contact \
-  --split_file ../data/domainbed_tactile_components/split_TactileSelfAction.json \
-  --fold 0 --epochs 1 --batch_size 32 --latent_dim 32 --device cpu
-# 冻结编码分析
-PYTHONPATH=. $PY -m domainbed.scripts.analyze_components ...   # 参数见 docs/tactile_components_framework.md
-# 第一阶段参考对象／信息空间
-PYTHONPATH=. $PY -m domainbed.scripts.analyze_reference_objects ...
-PYTHONPATH=. $PY -m domainbed.scripts.analyze_information_structure ...
-# 第二阶段处理比较
-PYTHONPATH=. $PY -m domainbed.scripts.run_stage2_comparison ...
-```
+- 完整序列正式基线：`DomainBed/domainbed/scripts/run_tactile_sequence_formal_baseline.py`（固定 T=1024，逐折 source-domain 选模，输出 `experiments/full_sequence_har/formal_baseline/`）。
+- 代表性成分/处理实验：`DomainBed/domainbed/scripts/run_tactile_sequence_component_smoke.py`、`run_tactile_sequence_component_experiments.py`。
+- 静态参考：`DomainBed/domainbed/scripts/extract_tactile_sequence_static_references.py`（配置 `DomainBed/domainbed/configs/tactile_sequence_static_reference.json`）。
+- T* 敏感性：`DomainBed/domainbed/scripts/check_tactile_sequence_sensitivity.py`。
+- EMG 模态扩展入口保留 `DomainBed/domainbed/scripts/emg_*.py`；旧窗口 `pretrain_component_encoder.py`、`analyze_components.py`、`analyze_reference_objects.py`、`analyze_information_structure.py`、`run_stage2_comparison.py` 已归档移除。
 
 ## 6. 单元测试
 
-前置条件：完成 §3 数据配置（UnderPressure 需有 `processed_v1/index.csv`），并已执行 §5.2 的 smoke 成分缓存构建（测试读取 `data/domainbed_tactile_components/`）。
+完成 §3 数据配置后运行；测试使用合成项目夹具，并对工作区中已生成的产物做哈希/字段一致性检查（产物不存在时相应用例跳过）。
 
 ```bash
 cd DomainBed
 PYTHONPATH=. python -m unittest \
-  domainbed.test.test_tactile_components \
-  domainbed.test.test_stage2_treatments \
-  domainbed.test.test_information_structure \
-  domainbed.test.test_tactile_sequence -v
+  domainbed.test.test_tactile_sequence \
+  domainbed.test.test_tactile_sequence_static_reference -v
 ```
 
-也可运行单个测试模块；完整参数与产物字段说明见 `docs/tactile_components_framework.md`。
+旧窗口测试 `test_tactile_components.py`、`test_stage2_treatments.py`、`test_information_structure.py` 已随旧代码归档移除；旧说明文档见 `旧实验归档/09_窗口HAR代码与产物清理_20261220/`。
 
 ## 7. git 跟踪范围
 

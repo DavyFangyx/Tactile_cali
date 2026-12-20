@@ -10,11 +10,12 @@
   - `TactileMovePortAction`（MovePort）：每足 11×31 共 341 格（双脚 682 列），60 Hz，psi；S1–S24 健康人，4 类动作（still / forward / back / halfsquat）；S25 病理受试者单列。
   - `TactileUnderPressureAction`（UnderPressure）：每足 16 格，100 Hz，N/cm²；S1–S10，压力与人体运动同步；4 类派生动作（Walk / Jog / Stairs / Jump）。
   - `Step2Motion`：鞋垫压力 + IMU + BVH 姿态；动作类别与受试者完全混杂，未纳入当前 DomainBed 分类协议。
-- **实验层（`DomainBed/`）**：在 `facebookresearch/DomainBed`（基线 commit `b93c22a`）上增加触觉数据层与 Featurizer 层；`algorithms.py`、`hparams_registry.py`、`model_selection.py`、`sweep.py` 保持上游不变。
-  - 第一阶段：45 个物理成分算子（`tactile_components.py`）、冻结编码器自重建、读出／恢复／组合／信息空间分析（`analyze_components.py`、`analyze_information_structure.py`）。
-  - 第二阶段：成分×处理接口（`tactile_treatments.py`，`N0/N_s/N_B/N_H/N_L/N_static_total/N_r/N_z/N_tau/N_time_rel/N_w`）、静态参考对象（`tactile_static_reference.py`）与处理前后配对比较（`run_stage2_comparison.py`）。
-  - 完整序列 HAR：`tactile_sequence_data.py`、`tactile_sequence_specs.py`、`tactile_sequence_splits.py`、`tactile_sequence_components.py`、`tactile_sequence_baseline.py` 及对应入口脚本。
-  - EMG 模态扩展（MovePort）：`emg_components.py`、`emg_treatments.py`、`emg_stage2.py` 及 `emg_*` 脚本。
+- **实验层（`DomainBed/`）**：基于 `facebookresearch/DomainBed`（基线 commit `b93c22a`）；`algorithms.py`、`hparams_registry.py`、`model_selection.py`、`sweep.py` 保持上游不变。
+  - 完整序列 HAR：任务卡、数据、长度适配、实例划分、审计与基线（`tactile_sequence_specs.py`、`tactile_sequence_data.py`、`tactile_sequence_splits.py`、`tactile_sequence_baseline.py`、`tactile_sequence_audit.py`）及对应 `scripts/*tactile_sequence*.py` 入口。
+  - 成分×处理：代表性原生时间轴成分与处理由 `tactile_sequence_components.py`、`tactile_sequence_physics.py`、`tactile_sequence_treatments.py` 提供；配置位于 `configs/tactile_sequence_components.json`。
+  - 静态参考：`tactile_sequence_static_reference.py` 与 `configs/tactile_sequence_static_reference.json`。
+  - EMG 模态扩展（MovePort）：`emg_components.py`、`emg_treatments.py`、`emg_stage2.py` 及 `emg_*` 脚本；复用 `component_analysis.py`、`component_pretrain_utils.py`。
+  - 旧 0.5 s 窗口触觉成分/静态参考/信息空间代码、缓存与结果已归档至 `旧实验归档/09_窗口HAR代码与产物清理_20261220/`，从 active 移除。
 
 ## 仓库内容
 
@@ -46,9 +47,8 @@ python scripts/verify_setup.py
 主要文档：
 
 - [SETUP.md](SETUP.md)：队友配置清单（环境、数据下载链接、第三方依赖、缓存重建、验证）。
-- [docs/domainbed_tactile_adaptation.md](docs/domainbed_tactile_adaptation.md)：DomainBed 适配边界与接口约定。
-- [docs/tactile_components_framework.md](docs/tactile_components_framework.md)：45 成分、静态参考、处理接口、信息空间分析与命令。
 - [z_notes/实验文档/01_研究方案与任务输入.md](z_notes/实验文档/01_研究方案与任务输入.md)、[02_触觉派生量与算子定义.md](z_notes/实验文档/02_触觉派生量与算子定义.md)、[03_信息空间分析与实验评价.md](z_notes/实验文档/03_信息空间分析与实验评价.md)：研究方案与数学定义。
+- `旧实验归档/09_窗口HAR代码与产物清理_20261220/归档说明.md`：旧窗口 HAR 代码/结果/缓存清理归档清单与依赖解除记录。
 - [z_notes/数据统计说明.md](z_notes/数据统计说明.md)：数据集字段、单位、采样率与标签说明。
 - [docs/selfcollected_action_labels.md](docs/selfcollected_action_labels.md)：自采动作标签表。
 

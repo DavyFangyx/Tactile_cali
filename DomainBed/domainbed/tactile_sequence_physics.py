@@ -233,7 +233,7 @@ def _meta_length(meta):
 def _resolve_underpressure_npz_path(row, project_root, layout):
     """Resolve processed sequence npz; stale absolute prefixes in index.csv
     fall back to <metadata_npz_dir>/<subject>/<sequence>.npz (same rule as
-    prepare_tactile.py)."""
+    the complete-sequence data layer)."""
     raw = str(row.get("npz_path", "") or "")
     if raw:
         if os.path.exists(raw):

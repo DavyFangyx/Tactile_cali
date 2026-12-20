@@ -1476,7 +1476,9 @@ def _reference_meta(ctx, extra=None):
             "reason", "frame_start", "frame_end", "time_start_s",
             "time_end_s", "selection_params", "source_objects_recorded_separately",
             "duplicate_copies_are_not_independent_static_samples",
-            "definition",
+            "definition", "independent_of_instance",
+            "is_formal_independent_static_reference", "array_key",
+            "source_paths", "partial_validity", "valid_fraction",
         )
         for k in keep:
             if k in ref:
@@ -1626,6 +1628,14 @@ def _apply_N_s(cid, X, V, spec, ctx, params):
             cid, "N_s", "not_applicable",
             rec["reason"] + ": binary/event/threshold-derived quantities are not "
             "mechanically divided by s", ctx, params, axes,
+            amplitude_degree=d, extra={"amplitude_degree_record": rec})
+    N = X.shape[0]
+    s_check, s_valid_check = _s_array_from_ctx(ctx, N, cid)
+    if s_check is None or not bool(s_valid_check.any()):
+        return _invalid_result(
+            cid, "N_s", "missing_reference",
+            "positive static reference amplitude s is unavailable; no zero "
+            "reference fabricated", ctx, params, axes,
             amplitude_degree=d, extra={"amplitude_degree_record": rec})
     if int(d) == 0:
         X_out = np.array(X, copy=True)

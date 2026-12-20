@@ -257,10 +257,20 @@ def main():
     code_sha = SR.sha256_file(__file__)
     module_sha = SR.sha256_file(SR.__file__)
     sd_sha = SR.sha256_file(SD.__file__)
+    geom_cfg = os.path.join(SR.MODULE_DIR, "configs",
+                            "tactile_sequence_sensor_geometry.npz")
     provenance = {
         "generated_at_unix": time.time(),
         "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "command": " ".join(sys.argv),
+        "run_command": ("PYTHONPATH=DomainBed python -m "
+                        "domainbed.scripts.extract_tactile_sequence_static_"
+                        "references " + " ".join(sys.argv[1:])),
+        "sensor_geometry_config": {
+            "path": geom_cfg,
+            "sha256": (SR.sha256_file(geom_cfg)
+                       if os.path.exists(geom_cfg) else None),
+        },
         "config_path": cfg_path,
         "config_sha256": cfg_sha,
         "config_threshold_check": threshold_check,
@@ -358,6 +368,8 @@ def main():
     for ds in args.datasets:
         for it in all_items[ds]:
             item_by_id[(ds, it["instance_id"])] = it
+            if it.get("recording_id") is not None:
+                item_by_id[(ds, it["recording_id"])] = it
 
     # ---------- eligible known-source detailed tables + selection ----------
     elapsed_processing = []
@@ -564,7 +576,8 @@ def main():
             for gk, ginfo in group_selection_info.get(ds, {}).items():
                 sel = ginfo["selected"]
                 rid = sel["recording_id"]
-                it = item_by_id.get((ds, rid))
+                it = item_by_id.get((ds, sel.get("instance_id"))) or \
+                    item_by_id.get((ds, rid))
                 if it is None:
                     raise RuntimeError(f"Selected recording item missing: {rid}")
                 loaded, F, V = _reload_for_reference(
@@ -1289,7 +1302,12 @@ def main():
     pd.DataFrame(cov_rows).to_csv(
         os.path.join(out_dir, "coverage_summary.csv"), index=False)
 
-    # ---------- provenance with output hashes ----------
+    # ---------- report ----------
+    provenance["runtime_seconds"] = float(time.time() - t_start)
+    write_report(out_dir, cfg, cov_rows, coverage, selected_ref_rows,
+                 matrix_df, missing_df, mapping_index, bundle_outputs,
+                 provenance, group_selection_info, role_plan, args.datasets)
+    # ---------- provenance with output hashes (including REPORT.md) ----------
     outputs = {}
     for fn in sorted(os.listdir(out_dir)):
         p = os.path.join(out_dir, fn)
@@ -1299,13 +1317,7 @@ def main():
                 "sha256": SR.sha256_file(p),
             }
     provenance["outputs"] = outputs
-    provenance["runtime_seconds"] = float(time.time() - t_start)
     _json_dump(os.path.join(out_dir, "provenance.json"), provenance)
-
-    # ---------- report ----------
-    write_report(out_dir, cfg, cov_rows, coverage, selected_ref_rows,
-                 matrix_df, missing_df, mapping_index, bundle_outputs,
-                 provenance, group_selection_info, role_plan, args.datasets)
     print("done:", out_dir, "elapsed=%.1fs" % (time.time() - t_start))
 
 
@@ -1374,7 +1386,7 @@ def write_report(out_dir, cfg, cov_rows, coverage, selected_ref_rows,
     lines.append("")
     lines.append("| 数据集 | reference_id | subject | wear | 来源录制 | segment [frame_start,end) | 时间 [s] | s | score | v_rms | a_rms | lr_asym | cop_speed | 状态/角色 |")
     lines.append("|---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---:|---|")
-    for r in selected_ref_rows[:30]:
+    for r in selected_ref_rows:
         def fmt(v, n=4):
             try:
                 return f"{float(v):.{n}f}"
@@ -1394,6 +1406,30 @@ def write_report(out_dir, cfg, cov_rows, coverage, selected_ref_rows,
     lines.append("")
     lines.append("同分规则示例：按 `(score, frame_start, frame_end, dataset, recording_id, instance_id)` 升序；若两个候选评分完全相同，先选更早 `frame_start`，若仍同则按字典序 `dataset/recording_id/instance_id`；该 sort key 已写入每个参考的 `selection.tie_break_key` 与 `selected_references.csv` 的 `tie_break_key`。")
     lines.append("")
+    lines.append("实际选中/次优（runner-up）评分证据（节选，完整见各参考 JSON 的 `selection.group_selection` 与候选评分表）：")
+    lines.append("")
+    shown = 0
+    for ds in datasets:
+        for gk, ginfo in sorted(group_selection_info.get(ds, {}).items()):
+            if shown >= 12:
+                break
+            sel = ginfo.get("selected") or {}
+            ru = ginfo.get("runner_up")
+            if not sel:
+                continue
+            if ru is None:
+                lines.append(f"- {ds} `{gk}`：选中 `{sel.get('recording_id')}` frame [{sel.get('frame_start')},{sel.get('frame_end')})，score={sel.get('score')}；该组仅 1 个合格候选（无同分/次优）。")
+            else:
+                lines.append(f"- {ds} `{gk}`：选中 `{sel.get('recording_id')}` frame [{sel.get('frame_start')},{sel.get('frame_end')})，score={sel.get('score')}；次优 `{ru.get('recording_id')}` frame [{ru.get('frame_start')},{ru.get('frame_end')})，score={ru.get('score')}；同分时按上述 sort key 确定性排序。")
+            shown += 1
+    lines.append("")
+    lines.append("### 每个 subject/wear 的选中/缺失状态")
+    lines.append("")
+    lines.append("| 数据集 | subject | wear | 任务实例数 | 已知来源通过数 | 独立录制诊断通过数 | 结构独立可用 | 样本内参考状态 | 选中/诊断参考 | selected frame | score | s |")
+    lines.append("|---|---|---|---:|---:|---:|---|---|---|---:|---:|---:|")
+    for _, r in matrix_df.iterrows():
+        lines.append(f"| {r['dataset']} | {r['subject']} | {r['wear_condition'] if pd.notna(r['wear_condition']) else ''} | {r['n_task_instances']} | {r['n_task_known_source_pass_middle_plus_guard']} | {r['n_excluded_independent_recording_pass_middle_plus_guard']} | {r['independent_reference_structurally_available']} | {r['in_sample_reference_status']} | {r['selected_reference_id'] if pd.notna(r['selected_reference_id']) else 'missing/not_generated'} | {r['selected_frame_start'] if pd.notna(r['selected_frame_start']) else ''} | {r['selected_score'] if pd.notna(r['selected_score']) else ''} | {r['selected_s'] if pd.notna(r['selected_s']) else ''} |")
+    lines.append("")
     lines.append("## 4. 新协议 checked mapping")
     lines.append("")
     lines.append("新 schema：`tactile_sequence_checked_reference_mapping/v1`（旧窗口 mapping 不沿用）。每个数据集生成 `checked_mapping_<dataset>.json` 与行明细 CSV，包含 `task_version`、`task_card_sha256`、`dependencies`（task card/实例 manifest/T1024 缓存 manifest 哈希与内部哈希、行顺序/身份哈希）、逐实例行身份与顺序、`(subject, wear_condition)` 严格绑定、重叠状态、独立性状态/协议、缺失原因；保存后重新加载并校验通过。")
@@ -1409,7 +1445,7 @@ def write_report(out_dir, cfg, cov_rows, coverage, selected_ref_rows,
     lines.append("## 5. 自采 loader 严格缺口 mask 修复与影响")
     lines.append("")
     lines.append(f"- 已修复 `DomainBed/domainbed/tactile_sequence_data.py`：新增 `SELF_MAX_INTERP_GAP_SEC=0.15`，自采 `_load_native_self` 将括号有效原始时间戳跨度 >0.15 s 的插值网格帧置为无效（V=False，不参与候选/静态证据）；保留原 protocol valid mask 为 `V_protocol` 与元数据诊断字段（`protocol_valid_all/fraction`、`strict_gap_validity`、每侧 gap 失效帧数等）。`native_valid_fraction` 现在反映严格缺口 mask。")
-    lines.append("- 静态参考提取的 validity>=0.95 在严格缺口 mask 上计算；本脚本直接使用修复后的 loader 读取源录制。历史 T512/T1024/T2048 缓存未在本次任务中悄然覆盖（避免破坏既有 splits/基线/正式结果），仍记录其原始 manifest 依赖；若后续重建缓存，需使用修复后的 loader 并重新校验/更新依赖。")
+    lines.append("- 静态参考提取的 validity>=0.95 在严格缺口 mask 上计算；本脚本直接使用修复后的 loader 读取源录制。本次流程未改写现有 T512/T1024/T2048 缓存、splits 或任务卡；映射依赖绑定生成时的当前 task card/实例 manifest/缓存 manifest 哈希。现有自采缓存 metadata 的 `native_valid_fraction` 仍为旧 protocol 口径（=1.0），严格缺口 mask 由本流程直接从原生录制计算并用于参考有效性；后续如按严格 mask 重建缓存/正式基线，需使用修复后的 loader 并重新生成映射依赖。")
     lines.append("")
     lines.append("## 6. 缺失参考与待确认项")
     lines.append("")
@@ -1426,6 +1462,7 @@ def write_report(out_dir, cfg, cov_rows, coverage, selected_ref_rows,
     lines.append("- 参考 bundle：`self_in_sample_control_references.json/.npz`, `up_diagnostic_idle_references.json/.npz`, `moveport_references_status.json`")
     lines.append("- 独立参考可用性矩阵与覆盖汇总：`independent_reference_availability_matrix.csv/.json`, `coverage_summary.csv/.json`")
     lines.append("- checked mapping：`checked_mapping_TactileSelfAction.json`, `checked_mapping_TactileUnderPressureAction.json`, `checked_mapping_TactileMovePortAction.json`, `checked_mapping_index.json`, `checked_mapping_rows_<dataset>.csv`")
+    lines.append(f"- 运行命令：`{provenance.get('run_command')}`（在仓库根执行，使用 `tauch_cali` 环境 Python；等价于 `PYTHONPATH=DomainBed python -m domainbed.scripts.extract_tactile_sequence_static_references --workers 24`，可用 `--config` 指定其他配置、`--out_dir` 指定输出目录）")
     text = "\n".join(lines) + "\n"
     with open(os.path.join(out_dir, "REPORT.md"), "w", encoding="utf-8") as f:
         f.write(text)

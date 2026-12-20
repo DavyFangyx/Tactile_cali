@@ -46,9 +46,9 @@
     },
     "scoring": {
       "name": "minimax_normalized_threshold_ratio",
-      "formula": "score = max(v_rms_rel_cell_per_s/v_thr, a_rms_rel_cell_per_s2/a_thr, lr_asym_rate_max_per_s/lr_thr, cop_speed_max_diag_per_s/cop_thr)",
+      "formula": "minimax_normalized_threshold_ratio: score = max(v_rms_rel_cell_per_s/v_thr, a_rms_rel_cell_per_s2/a_thr, lr_asym_rate_max_per_s/lr_thr, cop_speed_max_diag_per_s/cop_thr)",
       "qualification": "s > 0 AND seg_valid_fraction >= min_valid_fraction AND check_valid_fraction >= min_valid_fraction AND all four metrics finite AND all four normalized ratios <= 1.0; lower score is more stable",
-      "tie_break": "Ascending deterministic sort key (score, frame_start, frame_end, dataset, recording_id, instance_id); the first row is selected. No randomness.",
+      "tie_break": "tie_break rule: ascending deterministic sort key (score, frame_start, frame_end, dataset, recording_id, instance_id); the first row is selected. No randomness.",
       "selection_rule": "most_stable"
     },
     "thresholds": {

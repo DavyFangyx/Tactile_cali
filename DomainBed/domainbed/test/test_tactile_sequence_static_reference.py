@@ -50,6 +50,13 @@ def _coords_2x4x4():
     return np.stack([c, c], axis=0).astype(np.float64)
 
 
+def _coords_2x4x12():
+    yy, xx = np.meshgrid(np.linspace(0, 1, 4), np.linspace(0, 1, 12),
+                         indexing="ij")
+    c = np.stack([xx, yy], axis=-1)
+    return np.stack([c, c], axis=0).astype(np.float64)
+
+
 def _metrics(**overrides):
     m = {
         "s": 100.0,
@@ -255,7 +262,7 @@ class TestFrozenConfigAndCriteria(unittest.TestCase):
         coords = _coords_2x4x4()
         spans = SR.foot_spans_from_coords(coords)
         F = np.zeros((T, 2, 4, 4), dtype=np.float64)
-        eps_per_s = 0.78
+        eps_per_s = 3.0
         for t in range(T):
             frac = eps_per_s * (t / hz) * 0.5
             F[t, 0] = 1.0 + frac
@@ -425,7 +432,7 @@ class TestSelfLoaderStrictGapMask(unittest.TestCase):
         self.assertEqual(meta["strict_gap_validity"]["max_interp_gap_sec"],
                          SD.SELF_MAX_INTERP_GAP_SEC)
         # A candidate spanning the >0.15 s gap fails validity on strict mask.
-        coords = _coords_2x4x4()
+        coords = _coords_2x4x12()
         spans = SR.foot_spans_from_coords(coords)
         # Find grid frame index near the middle gap (~row 40 -> idx 40)
         gap_frame = 40
@@ -554,7 +561,8 @@ class TestCheckedMappingAndLeakRules(unittest.TestCase):
     def test_checked_mapping_dependency_row_order_task_hash_validation(self):
         deps = _deps()
         rows = [_inst_row("inst:A", "S1", "d1"),
-                _inst_row("inst:B", "S1", "d1")]
+                _inst_row("inst:B", "S1", "d1"),
+                _inst_row("inst:C", "S2", "d1")]
         ref = _ref("ref_S1", "S1", "d1", "inst:A",
                    SR.REFERENCE_PROTOCOL_IN_SAMPLE, "in_sample_control")
         mp = SR.build_checked_reference_mapping([ref], rows,
@@ -613,9 +621,9 @@ class TestCheckedMappingAndLeakRules(unittest.TestCase):
             SR.validate_checked_reference_mapping(mp, references=[other_ref])
         # unmapped row without missing reason rejected
         bad = copy.deepcopy(mp)
-        bad["rows"][1]["missing_reason"] = None
-        bad["rows"][1]["reason"] = None
-        bad["rows"][1]["status"] = "missing_reference"
+        bad["rows"][2]["missing_reason"] = None
+        bad["rows"][2]["reason"] = None
+        bad["rows"][2]["status"] = "missing_reference"
         with self.assertRaises(ValueError):
             SR.validate_checked_reference_mapping(bad)
 
@@ -756,7 +764,7 @@ class TestReferenceRecordAndBundle(unittest.TestCase):
             np.testing.assert_allclose(refs2[0]["B"], rec["B"])
             self.assertEqual(payload["references_signature"],
                              SR.references_signature([rec]))
-            with self.assertRaises(ValueError):
+            with self.assertRaises(FileNotFoundError):
                 SR.load_reference_bundle(os.path.join(tmp, "missing"))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)

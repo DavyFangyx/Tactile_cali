@@ -1,8 +1,9 @@
 """Frozen-encoder readout, conditional/compositional information, recovery and
-sample-relationship (CKA) analysis helpers for Stage-1 tactile components.
+sample-relationship (CKA) analysis helpers.
 
-These routines are analysis entry points and intentionally do NOT use the
-DomainBed cross-entropy training loop / algorithms.py.
+Shared by active EMG component analysis (and the archived old-window tactile
+analysis); these routines are analysis entry points and intentionally do NOT
+use the DomainBed cross-entropy training loop / algorithms.py.
 """
 from __future__ import annotations
 
@@ -14,7 +15,6 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from domainbed import networks
-from domainbed import tactile_components as TC
 
 
 # ---------------------------------------------------------------------------

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """EMG Stage-1 mask-weighted self-reconstruction encoder pretraining.
 
-Mirrors ``pretrain_component_encoder.py`` (same loss, encoder/decoder template
-from ``networks.py``, split validation, checkpoint/index/config schema and
-fold-isolation semantics) for the EMG component cache.  Uses only component
-X_k and validity mask V_k; no action/subject labels are used.
+Mirrors the shared component pretraining helper contract (same loss,
+encoder/decoder template from ``networks.py``, split validation,
+checkpoint/index/config schema and fold-isolation semantics) for the EMG
+component cache.  Uses only component X_k and validity mask V_k; no
+action/subject labels are used.
 """
 from __future__ import annotations
 
@@ -16,10 +17,10 @@ import time
 import numpy as np
 import torch
 
+from domainbed import component_pretrain_utils as TPT
 from domainbed import emg_components as EC
 from domainbed import networks
 from domainbed.lib import splits
-from domainbed.scripts import pretrain_component_encoder as TPT
 
 
 def _save_json(path, obj):
