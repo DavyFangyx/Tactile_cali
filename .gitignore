@@ -51,6 +51,10 @@ pipeline/tactile_pipeline/evidence/
 # --- Temporary / archived / generated artifacts ---
 tmp/
 旧实验归档/
-results_display/
+results_display/*
+!results_display/scripts/
+results_display/scripts/*
+!results_display/scripts/*.py
+!results_display/scripts/README.md
 z_notes/实验文档/归档/
 *.jsonl

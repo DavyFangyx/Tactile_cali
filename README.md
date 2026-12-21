@@ -32,6 +32,7 @@
 | `data/` | 数据集、下载脚本、清单；自采 `tactile_config` 与 MovePort `files.list` | 仅提交元数据与脚本，数据本体忽略 |
 | `experiments/` | 运行产物与缓存 | 忽略；仅提交 `posture_benchmark/labels/` 与 `subject_specificity_pilot/session_manifest.csv` |
 | `scripts/` | 数据准备、环境检查脚本 | 提交 |
+| `results_display/scripts/` | 绘图脚本（`tactile_insole_view.py`、`d_test3_contact.py`）；预览图、GIF 与 session sheets 位于 `outputs/`（忽略） | 提交脚本与 README |
 | `third_party/` | 未改造的外部参考代码（MovePort、UnderPressure、Step2Motion、SFDA、SICL、MSSDA） | 忽略，按 `SETUP.md` 自取 |
 | `data/domainbed_tactile*`、`data/*` 数据本体 | 可重建缓存与数据 | 忽略 |
 

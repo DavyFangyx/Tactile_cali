@@ -194,9 +194,9 @@ PYTHONPATH=. python -m unittest \
 
 ## 7. git 跟踪范围
 
-提交：`DomainBed/`、`config/`、`docs/`、`z_notes/`、`pipeline/` 代码与文档、`inventory/`、`scripts/`、`environment.yml`、`data/` 的下载脚本／清单／`selfcollected/tactile_config`／`moveport/files.list`、`experiments/posture_benchmark/labels/`、`experiments/subject_specificity_pilot/session_manifest.csv`、`README.md`、`SETUP.md`、`.gitignore`。
+提交：`DomainBed/`、`config/`、`docs/`、`z_notes/`、`pipeline/` 代码与文档、`inventory/`、`scripts/`、`results_display/scripts/`（脚本与 README）、`environment.yml`、`data/` 的下载脚本／清单／`selfcollected/tactile_config`／`moveport/files.list`、`experiments/posture_benchmark/labels/`、`experiments/subject_specificity_pilot/session_manifest.csv`、`README.md`、`SETUP.md`、`.gitignore`。
 
-忽略：`data/` 下所有数据集与派生缓存、`experiments/` 下运行产物、`results_display/`、`tmp/`、`旧实验归档/`、`pipeline/tactile_pipeline/{data,inputs,evidence}/`、`third_party/`（含 MovePort、UnderPressure、Step2Motion、SFDA、SICL、MSSDA）、`__pycache__`、`.agentworkforce/`。
+忽略：`data/` 下所有数据集与派生缓存、`experiments/` 下运行产物、`results_display/`（除 `scripts/` 脚本与 README）、`tmp/`、`旧实验归档/`、`pipeline/tactile_pipeline/{data,inputs,evidence}/`、`third_party/`（含 MovePort、UnderPressure、Step2Motion、SFDA、SICL、MSSDA）、`__pycache__`、`.agentworkforce/`。
 
 ## 8. 常见问题
 
