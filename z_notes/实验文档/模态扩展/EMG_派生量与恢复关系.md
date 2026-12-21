@@ -14,7 +14,7 @@ HAR以完整标注实例为监督单位。波形、包络和频谱在原生时�
 |---|---|---|
 | MovePort | 原始 `emg_*.csv` 为16通道，2000 Hz，说明单位为µV；左右腿各8个肌肉通道；另有6位置IMU，100 Hz | 按动作实例、受试者及录制分组组织；类别映射按任务定义登记 |
 
-MovePort本地依据：`data/moveport/raw/readme.txt` 和实际CSV行名。已有经典复现 `experiments/repro_moveport/repro/features.py` 及官方 `feature_extraction_emg.m` 包含RMS、WL、ZC、SSC，可作为外部描述符参照；不能把这些统计量直接视为相互独立的生理成分。
+MovePort本地依据：`data/moveport/raw/readme.txt` 和实际CSV行名。已有经典复现 旧归档的 `repro/features.py`（已移出 active 仓库） 及官方 `feature_extraction_emg.m` 包含RMS、WL、ZC、SSC，可作为外部描述符参照；不能把这些统计量直接视为相互独立的生理成分。
 
 ### 2.1 左右肌肉对应
 
