@@ -52,4 +52,5 @@ pipeline/tactile_pipeline/evidence/
 tmp/
 旧实验归档/
 results_display/
+z_notes/实验文档/归档/
 *.jsonl

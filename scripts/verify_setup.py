@@ -16,7 +16,7 @@ def main() -> int:
     warnings = []
     print(f"project root: {ROOT}")
     print("\n[1] Python dependencies")
-    for mod in ["numpy", "scipy", "sklearn", "torch", "torchvision", "timm", "wilds", "PIL", "yaml", "tqdm", "pandas"]:
+    for mod in ["numpy", "scipy", "sklearn", "torch", "torchvision", "timm", "wilds", "PIL", "yaml", "tqdm", "pandas", "matplotlib"]:
         try:
             m = importlib.import_module(mod)
             print(f"  OK   {mod} {getattr(m, '__version__', '')}")

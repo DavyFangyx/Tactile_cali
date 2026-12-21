@@ -1,6 +1,0 @@
-{
-  "checked_groups": 168,
-  "max_ce_error": 1.1102230246251565E-16,
-  "contrast_support_check": "train/val/test instance hashes all matched",
-  "source": "/home/data/fangyuxuan/projects/tauch_cali/experiments/full_sequence_har/formal_components/stage2_treatment_pairs.csv"
-}

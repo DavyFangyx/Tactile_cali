@@ -492,6 +492,17 @@ def fit_readout(Z_train, y_train, Z_val, y_val, Z_test, y_test,
         "labels_used_for_test": False,
         "test_labels_used_for_fit_or_selection": False,
     }
+    model_state_dict = {
+        k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+    model_config = {
+        "arch": arch,
+        "embedding_dim": int(dim),
+        "n_classes": int(n_classes),
+        "hidden": (max(4, int(cfg.get("mlp_hidden", 16)))
+                   if arch == "mlp" else None),
+        "output_dim": int(n_classes),
+        "readout_target_kind": "classification",
+    }
     return {
         "summary": summary,
         "metrics": summary["metrics"],
@@ -504,6 +515,8 @@ def fit_readout(Z_train, y_train, Z_val, y_val, Z_test, y_test,
         "prior": prior,
         "prior_pred": prior_pred,
         "probe_info": probe_info,
+        "model_state_dict": model_state_dict,
+        "model_config": model_config,
     }
 
 
