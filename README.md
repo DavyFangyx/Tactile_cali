@@ -12,10 +12,13 @@
   - `Step2Motion`：鞋垫压力 + IMU + BVH 姿态；动作类别与受试者完全混杂，未纳入当前 DomainBed 分类协议。
 - **实验层（`DomainBed/`）**：基于 `facebookresearch/DomainBed`（基线 commit `b93c22a`）；`algorithms.py`、`hparams_registry.py`、`model_selection.py`、`sweep.py` 保持上游不变。
   - 完整序列 HAR：任务卡、数据、长度适配、实例划分、审计与基线（`tactile_sequence_specs.py`、`tactile_sequence_data.py`、`tactile_sequence_splits.py`、`tactile_sequence_baseline.py`、`tactile_sequence_audit.py`）及对应 `scripts/*tactile_sequence*.py` 入口。
-  - 成分×处理：代表性原生时间轴成分与处理由 `tactile_sequence_components.py`、`tactile_sequence_physics.py`、`tactile_sequence_treatments.py` 提供；配置位于 `configs/tactile_sequence_components.json`。
+  - 成分×处理（共享核心，当前 Stage3/基线与旧 component-grid 共用）：代表性原生时间轴成分与处理由 `tactile_sequence_components.py`、`tactile_sequence_physics.py`、`tactile_sequence_treatments.py` 提供；配置位于 `configs/tactile_sequence_components.json`。旧第一/二阶段 component-grid 实验脚本与 `formal_components`/`component_smoke` 产物已归档移除。
   - 静态参考：`tactile_sequence_static_reference.py` 与 `configs/tactile_sequence_static_reference.json`。
+  - 第一/二阶段沿轴提取与显式解耦：`tactile_axis_operators.py`、`tactile_stage1_axis_objects.py`、`tactile_stage2_decoupling.py`、`tactile_stage1_stage2_analysis.py`、`tactile_stage1_stage2_formal.py`，以及 `scripts/run_tactile_stage1_stage2_*.py`、`analyze_tactile_stage1_stage2_results.py`、`backfill_tactile_stage1_stage2_native_recovery.py`。
+  - 第三阶段统一处理对照：`DomainBed/domainbed/scripts/run_tactile_sequence_stage3_controls.py`。
   - EMG 模态扩展（MovePort）：`emg_components.py`、`emg_treatments.py`、`emg_stage2.py` 及 `emg_*` 脚本；复用 `component_analysis.py`、`component_pretrain_utils.py`。
-  - 旧 0.5 s 窗口触觉成分/静态参考/信息空间代码、缓存与结果已归档至 `旧实验归档/09_窗口HAR代码与产物清理_20261220/`，从 active 移除。
+  - 旧 0.5 s 窗口触觉成分/静态参考/信息空间代码、缓存与结果已归档至 `旧实验归档/09_窗口HAR代码与产物清理_20261220/`（本地归档，已 gitignore，不随仓库分发），从 active 移除。
+  - 旧第一/二阶段 component-grid 代码、smoke 与 `formal_components` 结果已归档至 `旧实验归档/10_一二阶段component_grid代码与产物清理_20261221/`（本地归档，不随仓库分发），从 active 移除；共享核心因 Stage3/基线与相对参考分析依赖保留。
 
 ## 仓库内容
 
@@ -48,6 +51,8 @@ python scripts/verify_setup.py
 
 - [SETUP.md](SETUP.md)：队友配置清单（环境、数据下载链接、第三方依赖、缓存重建、验证）。
 - [z_notes/实验文档/01_研究方案与任务输入.md](z_notes/实验文档/01_研究方案与任务输入.md)、[02_触觉派生量与算子定义.md](z_notes/实验文档/02_触觉派生量与算子定义.md)、[03_信息空间分析与实验评价.md](z_notes/实验文档/03_信息空间分析与实验评价.md)：研究方案与数学定义。
+- [z_notes/实验文档/第一阶段_足底触觉场沿轴提取_设计.md](z_notes/实验文档/第一阶段_足底触觉场沿轴提取_设计.md)、[第二阶段_沿轴统计量与剩余表示显式解耦_设计.md](z_notes/实验文档/第二阶段_沿轴统计量与剩余表示显式解耦_设计.md)：第一/二阶段对象与配对设计。
+- [docs/papers/](docs/papers/)：论文与复现笔记（MovePort、站点差异组织学、MSSDA 参考文献）。
 - `旧实验归档/09_窗口HAR代码与产物清理_20261220/归档说明.md`：旧窗口 HAR 代码/结果/缓存清理归档清单与依赖解除记录。
 - [z_notes/数据统计说明.md](z_notes/数据统计说明.md)：数据集字段、单位、采样率与标签说明。
 - [docs/selfcollected_action_labels.md](docs/selfcollected_action_labels.md)：自采动作标签表。

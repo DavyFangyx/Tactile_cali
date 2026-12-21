@@ -328,7 +328,7 @@ MovePort的 `still` 表示姿态条件，稳态参考取其中满足稳定性定
 
 ## 12. 依据与参考
 
-- 本地数据说明：`data/moveport/raw/readme.txt`、实际 `emg_*.csv` 行名；特征实现 `experiments/repro_moveport/repro/features.py`；UnderPressure字段见 `experiments/underpressure_extract/load.py`。
+- 本地数据说明：`data/moveport/raw/readme.txt`、实际 `emg_*.csv` 行名；特征实现见旧归档的 repro 脚本（已移出 active 仓库）；UnderPressure 字段可由 `scripts/prepare_underpressure.py` 生成的 `processed_v1` npz 查看。
 - [McManus等，Analysis and Biophysics of Surface EMG，2020](https://www.frontiersin.org/journals/neurology/articles/10.3389/fneur.2020.576729/full)：RMS／ARV、包络、时频描述及解释边界。
 - [Farina、Merletti、Enoka，The extraction of neural strategies from the surface EMG: an update，2014](https://journals.physiology.org/doi/abs/10.1152/japplphysiol.00162.2014)：肌电幅值与神经／肌肉过程之间的解释限制。
 - [SciPy STFT](https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.stft.html)、[逆STFT](https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.istft.html)、[ShortTimeFFT](https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.ShortTimeFFT.html)：短时变换、缩放和可逆条件。数学定义优先，具体实现记录实际安装版本及选用API。

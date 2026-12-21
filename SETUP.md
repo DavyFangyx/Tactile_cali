@@ -113,7 +113,7 @@ python scripts/verify_setup.py
 - **DomainBed**：基于 https://github.com/facebookresearch/DomainBed commit `b93c22a`。
 - 当前主线：完整序列 HAR（`tactile_sequence_*.py` 与 `scripts/*tactile_sequence*.py`，独立入口）；`algorithms.py`、`hparams_registry.py`、`model_selection.py`、`sweep.py` 未改。
 - 共享部分：`lib/splits.py`、`component_analysis.py`、`component_pretrain_utils.py` 保留供 EMG 模态扩展使用；`networks.py` 保留 EMG 复用的通用成分编码器，自动选型 `Featurizer` 恢复上游分支。
-- 旧窗口触觉数据集注册、旧成分/信息空间模块、旧脚本、旧测试、旧缓存与结果已归档至 `旧实验归档/09_窗口HAR代码与产物清理_20261220/` 并从 active 移除。
+- 旧窗口触觉数据集注册、旧成分/信息空间模块、旧脚本、旧测试、旧缓存与结果已归档至 `旧实验归档/09_窗口HAR代码与产物清理_20261220/`（本地归档，已 gitignore，不随仓库分发）并从 active 移除。
 - 所有代码已在 `DomainBed/` 内，无需另拉上游。
 
 ### 4.2 未改造的参考代码（已 gitignore，不随仓库分发）
@@ -167,9 +167,12 @@ PYTHONPATH=. $PY -m domainbed.scripts.build_tactile_sequence_splits
 ### 5.3 实验入口
 
 - 完整序列正式基线：`DomainBed/domainbed/scripts/run_tactile_sequence_formal_baseline.py`（固定 T=1024，逐折 source-domain 选模，输出 `experiments/full_sequence_har/formal_baseline/`）。
-- 代表性成分/处理实验：`DomainBed/domainbed/scripts/run_tactile_sequence_component_smoke.py`、`run_tactile_sequence_component_experiments.py`。
+- 旧第一/二阶段 component-grid 代表性成分×处理实验入口 `run_tactile_sequence_component_smoke.py`、`run_tactile_sequence_component_experiments.py` 及 `experiments/full_sequence_har/formal_components/`、`component_smoke/` 结果已归档至 `旧实验归档/10_一二阶段component_grid代码与产物清理_20261221/`；新阶段口径以 `z_notes/实验文档/第一阶段_足底触觉场沿轴提取_设计.md`、`第二阶段_沿轴统计量与剩余表示显式解耦_设计.md` 为准（共享 `tactile_sequence_components.py`、`tactile_sequence_physics.py`、`tactile_sequence_treatments.py` 等仍被 Stage3/基线依赖并保留）。
 - 静态参考：`DomainBed/domainbed/scripts/extract_tactile_sequence_static_references.py`（配置 `DomainBed/domainbed/configs/tactile_sequence_static_reference.json`）。
 - T* 敏感性：`DomainBed/domainbed/scripts/check_tactile_sequence_sensitivity.py`。
+- 第一/二阶段沿轴提取与显式解耦：`DomainBed/domainbed/scripts/run_tactile_stage1_stage2_formal.py`（`build-cache` / `run-fold` / `run-sweep` / `aggregate` / `validate` / `smoke`）、`run_tactile_stage1_stage2_smoke.py`；结果整理 `analyze_tactile_stage1_stage2_results.py`；原生恢复元数据回填 `backfill_tactile_stage1_stage2_native_recovery.py`。
+- 第三阶段统一处理对照：`DomainBed/domainbed/scripts/run_tactile_sequence_stage3_controls.py`。
+- EMG 完整序列扩展入口：`DomainBed/domainbed/scripts/emg_sequence_*.py`；旧窗口 EMG 入口为 `emg_*.py`。
 - EMG 模态扩展入口保留 `DomainBed/domainbed/scripts/emg_*.py`；旧窗口 `pretrain_component_encoder.py`、`analyze_components.py`、`analyze_reference_objects.py`、`analyze_information_structure.py`、`run_stage2_comparison.py` 已归档移除。
 
 ## 6. 单元测试
@@ -180,16 +183,20 @@ PYTHONPATH=. $PY -m domainbed.scripts.build_tactile_sequence_splits
 cd DomainBed
 PYTHONPATH=. python -m unittest \
   domainbed.test.test_tactile_sequence \
-  domainbed.test.test_tactile_sequence_static_reference -v
+  domainbed.test.test_tactile_sequence_static_reference \
+  domainbed.test.test_tactile_sequence_dann \
+  domainbed.test.test_tactile_sequence_stage3 \
+  domainbed.test.test_tactile_axis_stage1_stage2 \
+  domainbed.test.test_tactile_stage1_stage2_formal -v
 ```
 
 旧窗口测试 `test_tactile_components.py`、`test_stage2_treatments.py`、`test_information_structure.py` 已随旧代码归档移除；旧说明文档见 `旧实验归档/09_窗口HAR代码与产物清理_20261220/`。
 
 ## 7. git 跟踪范围
 
-提交：`DomainBed/`、`config/`、`docs/`、`z_notes/`、`pipeline/` 代码与文档、`inventory/`、`scripts/`、`environment.yml`、`data/` 的 README／下载脚本／清单／`selfcollected/tactile_config`／`moveport/files.list`、`experiments/posture_benchmark/labels/`、`experiments/subject_specificity_pilot/session_manifest.csv`、`README.md`、`SETUP.md`、`.gitignore`。
+提交：`DomainBed/`、`config/`、`docs/`、`z_notes/`、`pipeline/` 代码与文档、`inventory/`、`scripts/`、`environment.yml`、`data/` 的下载脚本／清单／`selfcollected/tactile_config`／`moveport/files.list`、`experiments/posture_benchmark/labels/`、`experiments/subject_specificity_pilot/session_manifest.csv`、`README.md`、`SETUP.md`、`.gitignore`。
 
-忽略：`data/` 下所有数据集与派生缓存、`experiments/` 下运行产物、`pipeline/tactile_pipeline/{data,inputs,evidence}/`、`third_party/`（含 MovePort、UnderPressure、Step2Motion、SFDA、SICL、MSSDA）、`__pycache__`、`.agentworkforce/`。
+忽略：`data/` 下所有数据集与派生缓存、`experiments/` 下运行产物、`results_display/`、`tmp/`、`旧实验归档/`、`pipeline/tactile_pipeline/{data,inputs,evidence}/`、`third_party/`（含 MovePort、UnderPressure、Step2Motion、SFDA、SICL、MSSDA）、`__pycache__`、`.agentworkforce/`。
 
 ## 8. 常见问题
 

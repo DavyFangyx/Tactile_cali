@@ -9,7 +9,6 @@ __pycache__/
 
 # --- Data: not distributed (see SETUP.md) ---
 data/*
-!data/README.md
 !data/download_manifest.json
 !data/download_moveport.sh
 !data/download_underpressure.sh
@@ -49,7 +48,8 @@ pipeline/tactile_pipeline/evidence/
 *.tmp
 .DS_Store
 
-# --- Temporary / archived working artifacts ---
+# --- Temporary / archived / generated artifacts ---
 tmp/
 旧实验归档/
+results_display/
 *.jsonl
