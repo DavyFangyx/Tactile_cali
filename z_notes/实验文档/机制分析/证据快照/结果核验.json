@@ -1,0 +1,20 @@
+{
+  "stage1_rows": 645,
+  "stage1_scored": 625,
+  "stage2_rows": 3569,
+  "stage2_scored": 2579,
+  "stage2_skipped": 990,
+  "completed_folds_by_dataset": {
+    "TactileMovePortAction": 24,
+    "TactileSelfAction": 9,
+    "TactileUnderPressureAction": 10
+  },
+  "all_pair_subsets_identical": true,
+  "all_scored_pair_train_val_test_support_equal": true,
+  "test_used_for_fit_or_selection": false,
+  "N0_scored_rows": 625,
+  "N0_max_abs_difference": 0.0,
+  "restoration_nonexact_rows": 0,
+  "prediction_recomputed_pairs": 2579,
+  "prediction_recompute_max_abs_error": 6.306066779870889e-14
+}

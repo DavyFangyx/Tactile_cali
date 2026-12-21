@@ -92,6 +92,14 @@ class FullSequenceFeaturizer(nn.Module):
         return int(math.floor((int(T) - 1) / self.temporal_stride) + 1)
 
     def forward(self, x, duration_s=None):
+        # DomainBed algorithms concatenate tensor minibatches. The last packed
+        # element transports D_n; the pressure tensor itself is unchanged.
+        if x.ndim == 2:
+            expected = int(np.prod(self.input_shape)) + 1
+            if x.shape[1] != expected:
+                raise ValueError(f"packed sequence width {x.shape[1]} != {expected}")
+            duration_s = x[:, -1]
+            x = x[:, :-1].reshape(-1, *self.input_shape)
         if x.ndim != 5:
             raise ValueError(f"expected x [B,T,C,H,W], got {tuple(x.shape)}")
         B, T, C, H, W = x.shape
@@ -168,6 +176,78 @@ class FullSequenceClassifier(nn.Module):
                                       "automatic input z-score/scale/neg "
                                       "clipping",
         }
+
+
+def make_full_sequence_dann(input_shape, num_classes, source_subjects,
+                            dataset, model_kwargs=None, hparam_overrides=None):
+    """Use DomainBed DANN.update unchanged with the full-sequence backbone."""
+    from domainbed import algorithms, hparams_registry
+
+    source_subjects = tuple(str(s) for s in source_subjects)
+    if len(source_subjects) < 2 or len(set(source_subjects)) != len(source_subjects):
+        raise ValueError("DANN requires at least two distinct source subjects")
+    hp = hparams_registry.default_hparams("DANN", dataset)
+    overrides = dict(hparam_overrides or {})
+    allowed = {"lambda", "lr_g", "lr_d", "weight_decay_g", "weight_decay_d",
+               "d_steps_per_g_step", "grad_penalty", "beta1",
+               "mlp_width", "mlp_depth", "mlp_dropout"}
+    if set(overrides) - allowed:
+        raise ValueError(f"Unsupported DANN hparams: {sorted(set(overrides)-allowed)}")
+    hp.update(overrides)
+    hp["tactile_full_sequence_shape"] = list(input_shape)
+    hp["tactile_full_sequence_model"] = dict(model_kwargs or {})
+
+    class FullSequenceDANN(algorithms.DANN):
+        def __init__(self):
+            super().__init__((int(np.prod(input_shape)) + 1,), num_classes,
+                             len(source_subjects), hp)
+            self.num_classes = int(num_classes)
+            self.source_subjects = source_subjects
+            self.source_domain_to_index = {
+                s: i for i, s in enumerate(source_subjects)}
+            self.discriminator_steps = 0
+            self.generator_steps = 0
+
+        def pack(self, x, duration_s):
+            if duration_s is None:
+                duration_s = x.new_zeros(len(x))
+            d = torch.as_tensor(duration_s, dtype=x.dtype,
+                                device=x.device).reshape(len(x), 1)
+            return torch.cat([x.flatten(1), d], dim=1)
+
+        def forward(self, x, duration_s=None):
+            return self.predict(self.pack(x, duration_s))
+
+        def update_source(self, x, y, duration_s, domains):
+            domains = torch.as_tensor(domains, dtype=torch.long, device=x.device)
+            if domains.shape != (len(x),) or bool(
+                    ((domains < 0) | (domains >= len(self.source_subjects))).any()):
+                raise ValueError("Invalid source-domain indices")
+            packed = self.pack(x, duration_s)
+            # Include empty source minibatches so the domain index never changes
+            # when a subject is absent from a randomly sampled instance batch.
+            minibatches = [(packed[domains == i], y[domains == i])
+                           for i in range(len(self.source_subjects))]
+            result = self.update(minibatches)
+            self.discriminator_steps += int("disc_loss" in result)
+            self.generator_steps += int("gen_loss" in result)
+            return result
+
+        def config(self):
+            result = FullSequenceClassifier.config(self)
+            result.update({
+                "algorithm": "DANN",
+                "alignment": "whole_full_sequence_feature_vector",
+                "domain_unit": "source_subject",
+                "source_subjects": list(self.source_subjects),
+                "source_domain_to_index": self.source_domain_to_index,
+                "target_data_used_for_adaptation": False,
+                "dann_hparams": {k: self.hparams[k] for k in sorted(allowed)},
+                "domainbed_update": "domainbed.algorithms.AbstractDANN.update",
+            })
+            return result
+
+    return FullSequenceDANN()
 
 
 def count_parameters(model: nn.Module) -> int:

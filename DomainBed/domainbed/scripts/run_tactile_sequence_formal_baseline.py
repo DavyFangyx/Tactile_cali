@@ -218,13 +218,41 @@ def train_one_fold(dataset, fold_id, cache, spec, binding, split_file,
     os.makedirs(fold_dir, exist_ok=True)
     det_settings = _set_determinism(args.seed)
     seed = int(args.seed)
-    model = BL.FullSequenceClassifier(
-        cache.input_shape, cache.num_classes,
+    algorithm = getattr(args, "algorithm", "ERM")
+    previous_result = os.path.join(fold_dir, "results.json")
+    if os.path.exists(previous_result):
+        with open(previous_result, encoding="utf-8") as f:
+            previous_algorithm = json.load(f).get("algorithm", "ERM")
+        if previous_algorithm != algorithm:
+            raise ValueError(
+                f"Refusing to overwrite {previous_algorithm} results with {algorithm}")
+    model_kwargs = dict(
         feature_dim=args.feature_dim, hidden_dim=args.hidden_dim,
         temporal_stride=args.temporal_stride, duration_dim=16,
-        use_duration=not args.no_duration, dropout=args.dropout).to(device)
-    optimizer = torch.optim.Adam(model.parameters(), lr=args.lr,
-                                 weight_decay=args.weight_decay)
+        use_duration=not args.no_duration, dropout=args.dropout)
+    domain_names = sorted(set(str(cache.meta["subject"][i])
+                              for i in train_indices))
+    domain_index = {s: i for i, s in enumerate(domain_names)}
+    domains_train = np.asarray(
+        [domain_index[str(cache.meta["subject"][i])] for i in train_indices],
+        dtype=np.int64)
+    if algorithm == "DANN":
+        if device.type == "cuda":
+            torch.cuda.set_device(device)
+        model = BL.make_full_sequence_dann(
+            cache.input_shape, cache.num_classes, domain_names, dataset,
+            model_kwargs=model_kwargs,
+            hparam_overrides=json.loads(getattr(args, "dann_hparams", "{}"))).to(device)
+        optimizer = None
+        held_subjects = set(str(cache.meta["subject"][i]) for i in test_indices)
+        if set(domain_names) & held_subjects:
+            raise ValueError("Test subject appears in DANN source domains")
+    else:
+        model = BL.FullSequenceClassifier(
+            cache.input_shape, cache.num_classes, **model_kwargs).to(device)
+        optimizer = torch.optim.Adam(model.parameters(), lr=args.lr,
+                                     weight_decay=args.weight_decay)
+    effective_lr = float(model.hparams["lr_g"] if algorithm == "DANN" else args.lr)
     rng = np.random.RandomState(seed + int(fold_id))
     history = []
     best = {
@@ -253,16 +281,25 @@ def train_one_fold(dataset, fold_id, cache, spec, binding, split_file,
             db = torch.as_tensor(dtr[bidx], dtype=torch.float32,
                                  device=device)
             t_step = time.time()
-            logits = model(xb, db)
-            loss = BL.weighted_cross_entropy(
-                logits, yb, torch.ones(len(yb), dtype=torch.float32,
-                                       device=device))
+            if algorithm == "DANN":
+                with torch.no_grad():
+                    loss = BL.weighted_cross_entropy(model(xb, db), yb)
+                update_metrics = model.update_source(
+                    xb, yb, db, domains_train[bidx])
+                if not all(np.isfinite(v) for v in update_metrics.values()):
+                    raise FloatingPointError(f"Nonfinite DANN loss: {update_metrics}")
+            else:
+                logits = model(xb, db)
+                loss = BL.weighted_cross_entropy(
+                    logits, yb, torch.ones(len(yb), dtype=torch.float32,
+                                           device=device))
             if not bool(torch.isfinite(loss).item()):
                 finite_losses = False
-            optimizer.zero_grad()
-            loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
-            optimizer.step()
+            if optimizer is not None:
+                optimizer.zero_grad()
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
+                optimizer.step()
             step_times.append(time.time() - t_step)
             batch_losses.append(float(loss.item()) * len(yb))
         train_loss_ep = float(sum(batch_losses) / max(1, len(perm)))
@@ -282,7 +319,7 @@ def train_one_fold(dataset, fold_id, cache, spec, binding, split_file,
                 val_metrics_ep["macro_f1_present_classes"],
             "val_missing_classes": ",".join(
                 val_metrics_ep["class_coverage"]["missing_reference_classes"]),
-            "lr": float(args.lr),
+            "lr": effective_lr,
             "epoch_time_sec": float(time.time() - t_ep),
             "is_best": False,
         }
@@ -364,6 +401,18 @@ def train_one_fold(dataset, fold_id, cache, spec, binding, split_file,
     ckpt_sha = SD.sha256_file(best["checkpoint_path"])
     result = {
         "dataset": dataset,
+        "algorithm": algorithm,
+        "alignment_protocol": (
+            "source_subjects_only_whole_feature_DANN" if algorithm == "DANN"
+            else "source_only_ERM"),
+        "target_data_used_for_adaptation": False,
+        "domain_training": ({
+            "domain_names": domain_names,
+            "domain_to_index": domain_index,
+            "generator_steps": model.generator_steps,
+            "discriminator_steps": model.discriminator_steps,
+            "hparams": model.config()["dann_hparams"],
+        } if algorithm == "DANN" else None),
         "fold": int(fold_id),
         "fold_hash": fold.get("fold_hash"),
         "split_file": split_file,
@@ -433,11 +482,11 @@ def train_one_fold(dataset, fold_id, cache, spec, binding, split_file,
             "epochs_completed": int(epochs_completed),
             "early_stopping_patience": int(args.patience),
             "batch_size": int(args.batch_size),
-            "lr": float(args.lr),
+            "lr": effective_lr,
             "weight_decay": float(args.weight_decay),
             "dropout": float(args.dropout),
             "optimizer": "Adam",
-            "grad_clip_norm": 5.0,
+            "grad_clip_norm": None if algorithm == "DANN" else 5.0,
             "seed": seed,
             "determinism_settings": det_settings,
             "selection_criterion": "minimum source-domain val loss",
@@ -493,6 +542,7 @@ def _fold_result_summary_row(r):
     val_m = r.get("source_val_metrics_at_best_checkpoint") or {}
     test_m = r.get("outer_test_metrics_at_best_checkpoint") or {}
     return {
+        "algorithm": r.get("algorithm", "ERM"),
         "dataset": r["dataset"],
         "task_version": r["task_version"],
         "task_card_sha256": r["task_card_sha256"],
@@ -724,6 +774,9 @@ def aggregate_formal_baseline(out_root, datasets, expected_folds_by_dataset=None
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--algorithm", choices=["ERM", "DANN"], default="ERM")
+    ap.add_argument("--dann_hparams", default="{}",
+                    help="JSON overrides of registered DomainBed DANN hparams")
     ap.add_argument("--datasets", nargs="+", default=list(SPECS.DATASET_NAMES))
     ap.add_argument("--folds", nargs="+", type=int, default=None,
                     help="fold ids to run; default all folds in split")
@@ -735,7 +788,9 @@ def main():
     ap.add_argument("--epochs", type=int, default=60)
     ap.add_argument("--patience", type=int, default=12)
     ap.add_argument("--batch_size", type=int, default=16)
-    ap.add_argument("--lr", type=float, default=1e-3)
+    ap.add_argument("--lr", type=float, default=1e-3,
+                    help="ERM learning rate; DANN uses registered lr_g/lr_d "
+                         "(override through --dann_hparams)")
     ap.add_argument("--weight_decay", type=float, default=0.0)
     ap.add_argument("--feature_dim", type=int, default=64)
     ap.add_argument("--hidden_dim", type=int, default=32)
@@ -757,7 +812,8 @@ def main():
     out_root = os.path.abspath(
         args.out_dir or os.path.join(project_root, "experiments",
                                      "full_sequence_har",
-                                     "formal_baseline"))
+                                     ("stage3_global_dann" if args.algorithm == "DANN"
+                                      else "formal_baseline")))
     split_dir = os.path.abspath(
         args.split_dir or os.path.join(project_root, "experiments",
                                        "full_sequence_har", "splits"))
@@ -791,6 +847,11 @@ def main():
     device = _parse_cuda_device_and_check(args)
     os.makedirs(os.path.join(out_root, "logs"), exist_ok=True)
     run_manifest = {
+        "algorithm": args.algorithm,
+        "alignment_protocol": (
+            "source_subjects_only_whole_feature_DANN"
+            if args.algorithm == "DANN" else "source_only_ERM"),
+        "target_data_used_for_adaptation": False,
         "args": vars(args),
         "device_resolved": str(device),
         "torch_version": torch.__version__,

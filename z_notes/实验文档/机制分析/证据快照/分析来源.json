@@ -1,0 +1,30 @@
+{
+  "experiments/full_sequence_har/formal_components/stage1_summary.csv": {
+    "size": 6518424,
+    "sha256": "2fe8fff71e597aa8a991981be9fc1d6fadd5d9658b914010e9f7905f429a614c"
+  },
+  "experiments/full_sequence_har/formal_components/stage2_treatment_pairs.csv": {
+    "size": 33946971,
+    "sha256": "7490a7f7fc09f224ff84bef54ab18730a5c312561c6c52bda2433ce12608b82b"
+  },
+  "experiments/full_sequence_har/formal_components/common_subset_coverage.csv": {
+    "size": 474650,
+    "sha256": "16ced5240bcd28055d22175a457e2e72f8e033d13035120ff41b576e804ad6f3"
+  },
+  "experiments/full_sequence_har/formal_components/completion_matrix.csv": {
+    "size": 22922,
+    "sha256": "613fb9f5a57d4929888392aafe025c1cabfaf929d0ef1c2474a8b159a7707cb7"
+  },
+  "experiments/full_sequence_har/formal_components/run_manifest.json": {
+    "size": 6166,
+    "sha256": "c3c86b2bb0e3f54fdcbec8d2d1eb1cab69dc34a2eaa8edea1546d61c5ac0a897"
+  },
+  "experiments/full_sequence_har/formal_components/encoder_provenance.json": {
+    "size": 114534,
+    "sha256": "5e46b502fff9fbb5078ae8266f0e9748ca855012b2e7c02e5b27f991e7020063"
+  },
+  "experiments/full_sequence_har/formal_components/reference_provenance.json": {
+    "size": 281479,
+    "sha256": "0fb3ba04961652d6e5a0e1bc4e4dc2f248075567c09aa3189edd19841b61ae84"
+  }
+}

@@ -232,6 +232,15 @@ class ContextNet(nn.Module):
 
 def Featurizer(input_shape, hparams):
     """Auto-select an appropriate featurizer for the given input shape."""
+    if "tactile_stage3_featurizer_config" in hparams:
+        from domainbed.stage3_controls import build_stage3_featurizer
+        return build_stage3_featurizer(
+            hparams["tactile_stage3_featurizer_config"])
+    if "tactile_full_sequence_shape" in hparams:
+        from domainbed.tactile_sequence_baseline import FullSequenceFeaturizer
+        return FullSequenceFeaturizer(
+            hparams["tactile_full_sequence_shape"],
+            **hparams["tactile_full_sequence_model"])
     if len(input_shape) == 1:
         return MLP(input_shape[0], hparams["mlp_width"], hparams)
     elif input_shape[1:3] == (28, 28):
