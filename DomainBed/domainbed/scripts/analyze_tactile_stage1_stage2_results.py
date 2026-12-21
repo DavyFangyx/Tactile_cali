@@ -89,7 +89,7 @@ CACHE_SUBDIR = os.path.join(STAGE1_SUBDIR, "adapted_cache")
 DEFAULT_OUT = os.path.join("results_display", "stage1_stage2_analysis")
 PROTOCOLS = ("task_loso", "identity_multiaction_pooled")
 K_MAIN = 5
-K_SENS = (3, 10)
+K_SENS = ()  # Presentation and future clustering use the fixed main k=5.
 SEED = 0
 BRANCH_ORDER = ["X", "theta", "R", "joint", "theta_mean", "theta_std"]
 
@@ -103,6 +103,57 @@ def _out(args, *sub):
     base = os.path.abspath(args.out_dir or os.path.join(
         _root(args), DEFAULT_OUT))
     p = os.path.join(base, *sub)
+    os.makedirs(p, exist_ok=True)
+    return p
+
+
+PROTOCOL_MAIN = "task_loso"
+PROTOCOL_IDENTITY = "identity_multiaction_pooled"
+PROTOCOL_IDENTITY_ACTION = "identity_action"
+PROTOCOL_DISPLAY = {
+    PROTOCOL_MAIN: "任务口径",
+    PROTOCOL_IDENTITY: "身份_多动作汇总",
+    PROTOCOL_IDENTITY_ACTION: "身份_分动作",
+}
+
+
+def _display_dirs(args):
+    root = os.path.abspath(args.out_dir or os.path.join(
+        _root(args), DEFAULT_OUT))
+    dirs = {
+        "root": root,
+        "task_by_dataset": os.path.join(root, "任务口径_分数据集"),
+        "identity_pooled": os.path.join(
+            root, "身份口径", "身份_多动作汇总"),
+        "identity_pooled_by_dataset": os.path.join(
+            root, "身份口径", "身份_多动作汇总", "分数据集"),
+        "identity_action": os.path.join(
+            root, "身份口径", "身份_分动作"),
+        "all_folds": os.path.join(root, "全折明细"),
+    }
+    for p in dirs.values():
+        os.makedirs(p, exist_ok=True)
+    return dirs
+
+
+def _proto_dir(dirs, proto):
+    if proto == PROTOCOL_MAIN:
+        return dirs["root"]
+    if proto == PROTOCOL_IDENTITY:
+        return dirs["identity_pooled"]
+    if proto == PROTOCOL_IDENTITY_ACTION:
+        return dirs["identity_action"]
+    raise ValueError(proto)
+
+
+def _proto_ds_dir(dirs, proto, ds):
+    if proto == PROTOCOL_MAIN:
+        base = dirs["task_by_dataset"]
+    elif proto == PROTOCOL_IDENTITY:
+        base = dirs["identity_pooled_by_dataset"]
+    else:
+        raise ValueError(proto)
+    p = os.path.join(base, ds)
     os.makedirs(p, exist_ok=True)
     return p
 
@@ -184,7 +235,6 @@ def _heatmap(ax, mat, row_labels, col_labels, title, cmap="viridis",
 
 def _savefig(fig, base_path):
     fig.savefig(base_path + ".png", dpi=150, bbox_inches="tight")
-    fig.savefig(base_path + ".pdf", bbox_inches="tight")
     plt.close(fig)
 
 
@@ -196,7 +246,7 @@ def _safe_numeric(df, col):
 
 def cmd_probes(args):
     root = _root(args)
-    out = _out(args, "probe")
+    dirs = _display_dirs(args)
     s1_path = os.path.join(root, STAGE1_SUBDIR, "aggregate",
                            "stage1_object_protocol_summary.csv")
     b_path = os.path.join(root, STAGE2_SUBDIR, "aggregate",
@@ -218,8 +268,6 @@ def cmd_probes(args):
                                         errors="coerce") -
                          pd.to_numeric(s1_out["mlp_test_ce_mean"],
                                        errors="coerce"))
-    s1_out.to_csv(os.path.join(out, "probe_stage1_object_metrics.csv"),
-                  index=False)
 
     bkeep = ["dataset", "protocol_type", "action", "pairing_id",
              "branch_role", "n_evaluated", "n_distinct_folds"] + \
@@ -229,29 +277,59 @@ def cmd_probes(args):
                                         errors="coerce") -
                          pd.to_numeric(br_out["mlp_test_ce_mean"],
                                        errors="coerce"))
-    br_out.to_csv(os.path.join(out, "probe_stage2_branch_metrics.csv"),
-                  index=False)
 
     pcols = [c for c in pr.columns if c.startswith(("Delta_", "joint_increment",
                                                     "R_", "X_", "theta_",
                                                     "joint_"))]
     pkeep = ["dataset", "protocol_type", "action", "pairing_id",
              "n_evaluated", "n_distinct_folds"] + pcols
-    pr[ [c for c in pkeep if c in pr.columns] ].to_csv(
-        os.path.join(out, "probe_stage2_pairing_effects.csv"), index=False)
+    pr_out = pr[[c for c in pkeep if c in pr.columns]].copy()
 
-    # ---- figures ----
-    _probes_figures(out, s1_out, br_out, pr)
+    # all-protocol tables -> all_folds/
+    s1_out.to_csv(os.path.join(
+        dirs["all_folds"], "表_阶段1对象探针_全协议.csv"),
+        index=False)
+    br_out.to_csv(os.path.join(
+        dirs["all_folds"], "表_阶段2分支探针_全协议.csv"),
+        index=False)
+    pr_out.to_csv(os.path.join(
+        dirs["all_folds"], "表_阶段2配对效应_全协议.csv"),
+        index=False)
 
-    manifest = {
-        "stage": "probe_summaries",
-        "inputs": {"stage1_object_summary": s1_path,
-                   "stage2_branch_summary": b_path,
-                   "stage2_pairing_summary": p_path},
-        "outputs": sorted(os.listdir(out)),
-    }
-    A.write_json(os.path.join(out, "probe_manifest.json"), manifest)
-    print(json.dumps(manifest, ensure_ascii=False, indent=2))
+    # mainline task_loso tables -> root
+    s1_out[s1_out["protocol_type"] == PROTOCOL_MAIN].to_csv(
+        os.path.join(dirs["root"], "表_阶段1对象探针_任务口径.csv"),
+        index=False)
+    br_out[br_out["protocol_type"] == PROTOCOL_MAIN].to_csv(
+        os.path.join(dirs["root"],
+                     "表_阶段2分支探针_任务口径.csv"),
+        index=False)
+    pr_out[pr_out["protocol_type"] == PROTOCOL_MAIN].to_csv(
+        os.path.join(dirs["root"],
+                     "表_阶段2配对效应_任务口径.csv"),
+        index=False)
+    # identity protocols
+    s1_out[s1_out["protocol_type"] == PROTOCOL_IDENTITY].to_csv(
+        os.path.join(dirs["identity_pooled"],
+                     "表_阶段1对象探针_身份_多动作汇总.csv"),
+        index=False)
+    br_out[br_out["protocol_type"] == PROTOCOL_IDENTITY].to_csv(
+        os.path.join(
+            dirs["identity_pooled"],
+            "表_阶段2分支探针_身份_多动作汇总.csv"),
+        index=False)
+    pr_out[pr_out["protocol_type"] == PROTOCOL_IDENTITY].to_csv(
+        os.path.join(
+            dirs["identity_pooled"],
+            "表_阶段2配对效应_身份_多动作汇总.csv"),
+        index=False)
+    s1_out[s1_out["protocol_type"] == PROTOCOL_IDENTITY_ACTION].to_csv(
+        os.path.join(dirs["identity_action"],
+                     "表_阶段1对象探针_身份_分动作.csv"),
+        index=False)
+
+    _probes_figures(dirs, s1_out, br_out, pr_out)
+    print(json.dumps({"stage": "probe_summaries"}, ensure_ascii=False))
 
 
 def _ordered_objects(s1_task):
@@ -261,17 +339,16 @@ def _ordered_objects(s1_task):
     return list(p.index)
 
 
-def _probes_figures(out, s1, br, pr):
+def _probes_figures(dirs, s1, br, pr):
     ds_order = [d for d in DATASETS if d in set(s1["dataset"])]
     ds_labels = [DS_SHORT[d] for d in ds_order]
 
-    for proto in ("task_loso", "identity_multiaction_pooled",
-                  "identity_action"):
+    for proto in (PROTOCOL_MAIN, PROTOCOL_IDENTITY,
+                  PROTOCOL_IDENTITY_ACTION):
         sub = s1[s1["protocol_type"] == proto]
         if sub.empty:
             continue
-        if proto == "identity_action":
-            # mean over actions per object/dataset
+        if proto == PROTOCOL_IDENTITY_ACTION:
             sub = (sub.groupby(["dataset", "object_id"], as_index=False)
                    .agg({"U_Q_mean": "mean", "test_accuracy_mean": "mean",
                          "mlp_U_Q": "mean",
@@ -302,11 +379,10 @@ def _probes_figures(out, s1, br, pr):
                           cmap="viridis")
             fig.colorbar(im, ax=ax, fraction=0.03, pad=0.02)
         fig.tight_layout()
-        _savefig(fig, os.path.join(out,
-                                   f"fig_stage1_{proto}_object_heatmaps"))
+        _savefig(fig, os.path.join(_proto_dir(dirs, proto),
+                                   f"图_阶段1对象探针_{PROTOCOL_DISPLAY[proto]}"))
 
-    # ---- stage2 branch U_Q heatmaps (task_loso / identity_pooled) ----
-    for proto in ("task_loso", "identity_multiaction_pooled"):
+    for proto in (PROTOCOL_MAIN, PROTOCOL_IDENTITY):
         sub = br[(br["protocol_type"] == proto) &
                  (br["branch_role"].isin(["X", "theta", "R", "joint"]))]
         if sub.empty:
@@ -328,15 +404,14 @@ def _probes_figures(out, s1, br, pr):
                           cmap="viridis")
             fig.colorbar(im, ax=ax, fraction=0.04, pad=0.02)
         fig.tight_layout()
-        _savefig(fig, os.path.join(out,
-                                   f"fig_stage2_{proto}_branch_U_Q"))
+        _savefig(fig, os.path.join(_proto_dir(dirs, proto),
+                                   f"图_阶段2分支探针_{PROTOCOL_DISPLAY[proto]}"))
 
-    # ---- stage2 pairing effects heatmaps ----
     delta_cols = [("Delta_Q_R_vs_X_mean", "Delta R vs X"),
                   ("Delta_Q_theta_given_R_mean", "Delta theta | R"),
                   ("Delta_Q_R_given_theta_mean", "Delta R | theta"),
                   ("Delta_Q_best_mean", "Delta best")]
-    for proto in ("task_loso", "identity_multiaction_pooled"):
+    for proto in (PROTOCOL_MAIN, PROTOCOL_IDENTITY):
         sub = pr[pr["protocol_type"] == proto]
         if sub.empty:
             continue
@@ -354,12 +429,11 @@ def _probes_figures(out, s1, br, pr):
                           f"{proto}: {title}", cmap="RdBu_r")
             fig.colorbar(im, ax=ax, fraction=0.04, pad=0.02)
         fig.tight_layout()
-        _savefig(fig, os.path.join(out,
-                                   f"fig_stage2_{proto}_pairing_effects"))
+        _savefig(fig, os.path.join(_proto_dir(dirs, proto),
+                                   f"图_阶段2配对效应_{PROTOCOL_DISPLAY[proto]}"))
 
-    # ---- task vs identity scatter (stage1 objects) ----
-    t = s1[s1["protocol_type"] == "task_loso"]
-    i = s1[s1["protocol_type"] == "identity_multiaction_pooled"]
+    t = s1[s1["protocol_type"] == PROTOCOL_MAIN]
+    i = s1[s1["protocol_type"] == PROTOCOL_IDENTITY]
     if not t.empty and not i.empty:
         fig, axes = plt.subplots(1, len(ds_order),
                                  figsize=(5.5 * len(ds_order), 5.5))
@@ -378,10 +452,12 @@ def _probes_figures(out, s1, br, pr):
             ax.set_ylabel("identity pooled linear U_Q")
             ax.set_title(DS_SHORT[d])
         fig.tight_layout()
-        _savefig(fig, os.path.join(out, "fig_stage1_task_vs_identity_U_Q"))
+        _savefig(fig, os.path.join(dirs["root"],
+                                   "图_任务与身份可读性对比"))
 
 
 # ===========================================================================
+# 2. pca# ===========================================================================
 # 2. pca: shared PCA / attribute overlay / clustering
 # ===========================================================================
 def _embeddings_path_stage1(root, ds, fold, protocol, obj):
@@ -399,7 +475,7 @@ def _stage1_pca_fold(root, ds, fold, protocol, obj="field.load"):
 
 def cmd_pca(args):
     root = _root(args)
-    out = _out(args, "info_space", "pca_cluster")
+    dirs = _display_dirs(args)
     records = []
     detail = {}
     for ds in DATASETS:
@@ -430,17 +506,25 @@ def cmd_pca(args):
                     rec["kmeans_k"] = K_MAIN
                     rec["kmeans_reason"] = km.get("reason")
                 records.append(rec)
-                if proto == "task_loso" and fold == 0:
+                if proto == PROTOCOL_MAIN and fold == 0:
                     detail[ds] = (emb, pca)
 
-    pd.DataFrame(records).to_csv(
-        os.path.join(out, "pca_cluster_summary_all_folds.csv"), index=False)
+    sdf = pd.DataFrame(records)
+    sdf.to_csv(os.path.join(dirs["all_folds"],
+                            "表_PCA聚类摘要_全折.csv"), index=False)
+    sdf[sdf["protocol"] == PROTOCOL_MAIN].to_csv(
+        os.path.join(dirs["root"], "表_PCA聚类摘要_任务口径.csv"),
+        index=False)
+    sdf[sdf["protocol"] == PROTOCOL_IDENTITY].to_csv(
+        os.path.join(dirs["identity_pooled"],
+                     "表_PCA聚类摘要_身份_多动作汇总.csv"),
+        index=False)
 
-    # detail figures for fold 0 task_loso
+    # detail figures for fold 0 task_loso -> task_loso_by_dataset/<ds>/
     for ds, (emb, pca) in detail.items():
         if pca.get("status") != "ok":
             continue
-        dd = _out(args, "info_space", "pca_cluster", ds)
+        dd = _proto_ds_dir(dirs, PROTOCOL_MAIN, ds)
         meta_path = os.path.join(root, CACHE_SUBDIR, ds, "cache_meta.json")
         record_meta, _ = A.load_record_meta(meta_path)
         psum = A.load_protocol_summary(
@@ -475,10 +559,9 @@ def cmd_pca(args):
         })
         for j in range(kcol):
             coords_df[f"pc{j+1}"] = coords[:, j]
-        coords_df.to_csv(os.path.join(dd, f"pca_fieldload_{ds}_fold0_coords.csv"),
-                         index=False)
+        coords_df.to_csv(
+            os.path.join(dd, "表_PCA坐标_载荷场编码_第0折.csv"), index=False)
 
-        # cluster x action composition (k=5 and sensitivity k=3,10)
         for k in (K_MAIN,) + K_SENS:
             kmk = A.IS.fit_kmeans_pca95(pca, emb["train"]["emb"], k,
                                         seed=SEED)
@@ -501,13 +584,11 @@ def cmd_pca(args):
                         })
             pd.DataFrame(rows).to_csv(
                 os.path.join(dd,
-                             f"cluster_action_composition_{ds}_fold0_k{k}.csv"),
+                             f"表_聚类构成_动作_第0折_k{k}.csv"),
                 index=False)
 
-        # 3-panel scatter: action / subject / cluster
         ev = pca["explained_variance_ratio"]
         fig, axes = plt.subplots(1, 3, figsize=(18, 5.5))
-        # action
         ax = axes[0]
         cmap = plt.get_cmap("tab20")
         for ai, an in enumerate(cnames):
@@ -519,7 +600,6 @@ def cmd_pca(args):
         ax.set_title(f"{DS_SHORT[ds]} field.load PCA - action (Y)")
         ax.legend(fontsize=5, loc="best", markerscale=1.5,
                   frameon=False, ncol=2)
-        # subject
         ax = axes[1]
         for si, sn in enumerate(snames):
             sel = subj == si
@@ -528,7 +608,6 @@ def cmd_pca(args):
         ax.set_xlabel(f"PC1 ({ev[0]*100:.1f}%)")
         ax.set_title(f"{DS_SHORT[ds]} field.load PCA - subject (S)")
         ax.legend(fontsize=6, loc="best", frameon=False, ncol=2)
-        # cluster
         ax = axes[2]
         for c in range(K_MAIN):
             sel = cl == c
@@ -539,19 +618,13 @@ def cmd_pca(args):
                      f"(PCA95 d={d95})")
         ax.legend(fontsize=6, loc="best", frameon=False)
         fig.tight_layout()
-        _savefig(fig, os.path.join(dd,
-                                   f"fig_pca_fieldload_{ds}_fold0"))
+        _savefig(fig, os.path.join(dd, "图_PCA属性叠加_载荷场编码_第0折"))
 
-    manifest = {"stage": "pca_cluster",
-                "note": "PCA fit on source-train embeddings of field.load; "
-                        "k-means on minimal PCA dimension >=95% variance; "
-                        "other splits projected with frozen fit.",
-                "files": sorted(os.listdir(out))}
-    A.write_json(os.path.join(out, "pca_cluster_manifest.json"), manifest)
-    print(json.dumps(manifest, ensure_ascii=False, indent=2))
+    print(json.dumps({"stage": "pca_cluster"}, ensure_ascii=False))
 
 
 # ===========================================================================
+# 3. relations# ===========================================================================
 # 3. relations: F/C and CKA
 # ===========================================================================
 def _load_meta_for_dataset(root, ds):
@@ -583,8 +656,10 @@ def _node_labels_for_fold(root, ds, fold, protocol, record_meta,
     ids = _protocol_instance_ids(psum)
     nodes = OrderedDict()
     # target nodes
+    action_classes = (psum.get("dataset_action_class_names")
+                      or psum["classes"])
     y, s, cnames, snames = A.encode_target_labels(ids, record_meta,
-                                                  psum["classes"])
+                                                  action_classes)
     nodes["target:action_Y"] = {
         "labels": y, "status": "ok" if (y >= 0).all() else "partial",
         "reason": None, "k": len(cnames), "class_names": cnames}
@@ -701,7 +776,7 @@ def _cka_stage1_fold_worker(args_tuple):
 
 def cmd_relations(args):
     root = _root(args)
-    out = _out(args, "info_space", "relations")
+    dirs = _display_dirs(args)
     worker = args.workers
     tasks = []
     for ds in DATASETS:
@@ -740,9 +815,8 @@ def cmd_relations(args):
         if not prow:
             continue
         df = pd.DataFrame(prow)
-        df.to_csv(os.path.join(out, f"pair_relations_{proto}.csv.gz"),
-                  index=False, compression="gzip")
-        # aggregated summary per ordered pair per dataset
+        df.to_csv(os.path.join(dirs["all_folds"],
+                               f"表_节点关系FC_逐折_{PROTOCOL_DISPLAY[proto]}.csv"), index=False)
         agg = (df.groupby(["dataset", "source_node", "target_node"],
                           as_index=False)
                .agg(n_folds=("fold", "nunique"),
@@ -752,59 +826,59 @@ def cmd_relations(args):
                     expected_F_mean=("expected_F", "mean"),
                     I_bits_mean=("I_bits", "mean"),
                     n_pair_mean=("n_pair", "mean")))
-        agg.to_csv(os.path.join(out, f"pair_relations_summary_{proto}.csv"),
-                   index=False)
-        # task anchor relations
+        agg.to_csv(os.path.join(
+            _proto_dir(dirs, proto),
+            f"表_节点关系FC_{PROTOCOL_DISPLAY[proto]}.csv"), index=False)
         ta = df[(df["source_node"] == "target:action_Y") |
                 (df["target_node"] == "target:action_Y")]
-        ta.to_csv(os.path.join(out,
-                               f"task_anchor_relations_{proto}.csv.gz"),
-                  index=False, compression="gzip")
+        ta.to_csv(os.path.join(dirs["all_folds"],
+                               f"表_任务锚点关系_逐折_{PROTOCOL_DISPLAY[proto]}.csv"),
+                  index=False)
         taa = (ta.groupby(["dataset", "source_node", "target_node"],
                           as_index=False)
                .agg(n_folds=("fold", "nunique"),
                     n_ok=("status", lambda s: int((s == "ok").sum())),
                     C_mean=("C", "mean"), C_std=("C", "std"),
                     F_mean=("F", "mean")))
-        taa.to_csv(os.path.join(out,
-                                f"task_anchor_relations_summary_{proto}.csv"),
-                   index=False)
+        taa.to_csv(os.path.join(
+            _proto_dir(dirs, proto),
+            f"表_任务锚点关系_{PROTOCOL_DISPLAY[proto]}.csv"), index=False)
 
     ck = pd.DataFrame(cka_rows)
     if len(ck):
-        ck.to_csv(os.path.join(out, "cka_stage1_pairs_all_folds.csv.gz"),
-                  index=False, compression="gzip")
+        ck.to_csv(os.path.join(dirs["all_folds"],
+                               "表_阶段1对象CKA_逐折.csv"), index=False)
         cagg = (ck.groupby(["dataset", "protocol", "node_a", "node_b"],
                            as_index=False)
                 .agg(n_folds=("fold", "nunique"),
                      cka_mean=("linear_cka", "mean"),
                      cka_std=("linear_cka", "std")))
-        cagg.to_csv(os.path.join(out, "cka_stage1_pairs_summary.csv"),
-                    index=False)
+        cagg.to_csv(os.path.join(dirs["all_folds"],
+                                 "表_阶段1对象CKA_全协议汇总.csv"), index=False)
+        for proto in PROTOCOLS:
+            cagg[cagg["protocol"] == proto].to_csv(
+                os.path.join(_proto_dir(dirs, proto),
+                             f"表_阶段1对象CKA_{PROTOCOL_DISPLAY[proto]}.csv"),
+                index=False)
 
-    _relations_figures(out)
-    manifest = {
-        "stage": "relations_fc_cka",
-        "scope": "protocol_instances (train+val+test of the protocol); "
-                 "quantizers fit on source train only",
-        "k_main": K_MAIN, "seed": SEED,
-        "inputs": "stage1 frozen embeddings (checkpoints/*/embeddings.npz)",
-        "files": sorted(os.listdir(out)),
-    }
-    A.write_json(os.path.join(out, "relations_manifest.json"), manifest)
-    print(json.dumps(manifest, ensure_ascii=False, indent=2))
+    _relations_figures(dirs)
+    print(json.dumps({"stage": "relations_fc_cka"}, ensure_ascii=False))
 
 
-def _relations_figures(out):
+def _relations_figures(dirs):
     for proto in PROTOCOLS:
-        path = os.path.join(out, f"pair_relations_summary_{proto}.csv")
+        path = os.path.join(_proto_dir(dirs, proto),
+                            f"表_节点关系FC_{PROTOCOL_DISPLAY[proto]}.csv")
         if not os.path.exists(path):
             continue
         df = pd.read_csv(path)
+        ta = os.path.join(_proto_dir(dirs, proto),
+                          f"表_任务锚点关系_{PROTOCOL_DISPLAY[proto]}.csv")
         for ds in DATASETS:
             sub = df[df["dataset"] == ds]
             if sub.empty:
                 continue
+            dd = _proto_ds_dir(dirs, proto, ds)
             nodes = sorted(set(sub["source_node"]) | set(sub["target_node"]))
             mat = np.full((len(nodes), len(nodes)), np.nan)
             idx = {n: i for i, n in enumerate(nodes)}
@@ -817,14 +891,12 @@ def _relations_figures(out):
             ax.set_xticklabels(nodes, fontsize=6, rotation=90)
             ax.set_yticks(range(len(nodes)))
             ax.set_yticklabels(nodes, fontsize=6)
-            ax.set_title(f"{DS_SHORT[ds]} {proto}: mean C (source_node -> target_node)")
+            ax.set_title(f"{DS_SHORT[ds]} {proto}: mean C "
+                         f"(source_node -> target_node)")
             fig.colorbar(im, ax=ax, fraction=0.03, pad=0.02)
             fig.tight_layout()
-            _savefig(fig, os.path.join(
-                out, f"fig_fc_mean_C_{ds}_{proto}"))
+            _savefig(fig, os.path.join(dd, "图_双向关系C均值"))
 
-            # task anchor bar
-            ta = os.path.join(out, f"task_anchor_relations_summary_{proto}.csv")
             if os.path.exists(ta):
                 t = pd.read_csv(ta)
                 td = t[t["dataset"] == ds]
@@ -851,11 +923,9 @@ def _relations_figures(out):
                     ax.set_title(f"{DS_SHORT[ds]} {proto}: task anchor F")
                     ax.legend(fontsize=7)
                     fig.tight_layout()
-                    _savefig(fig, os.path.join(
-                        out, f"fig_task_anchor_F_{ds}_{proto}"))
+                    _savefig(fig, os.path.join(dd, "图_任务锚点F"))
 
-    # CKA heatmap
-    cpath = os.path.join(out, "cka_stage1_pairs_summary.csv")
+    cpath = os.path.join(dirs["all_folds"], "表_阶段1对象CKA_全协议汇总.csv")
     if os.path.exists(cpath):
         df = pd.read_csv(cpath)
         for proto in PROTOCOLS:
@@ -880,7 +950,7 @@ def _relations_figures(out):
                 fig.colorbar(im, ax=ax, fraction=0.03, pad=0.02)
                 fig.tight_layout()
                 _savefig(fig, os.path.join(
-                    out, f"fig_cka_{ds}_{proto}"))
+                    _proto_ds_dir(dirs, proto, ds), "图_阶段1对象CKA"))
 
 
 # ===========================================================================
@@ -1158,7 +1228,7 @@ def _encoded_recovery_fold(root, ds, fold, protocol, meta, base, get_target):
 
 def cmd_recovery(args):
     root = _root(args)
-    out = _out(args, "info_space", "recovery")
+    dirs = _display_dirs(args)
     # ---- native recovery summary ----
     nr_path = os.path.join(root, STAGE2_SUBDIR, "aggregate",
                            "stage2_native_recovery_summary.csv")
@@ -1182,7 +1252,7 @@ def cmd_recovery(args):
             "max_rel_error": r.get("recovery_max_rel_error_max"),
         })
     nrd = pd.DataFrame(rows)
-    nrd.to_csv(os.path.join(out, "native_recovery_summary.csv"),
+    nrd.to_csv(os.path.join(dirs["root"], "表_原生恢复.csv"),
                index=False)
 
     fig, axes = plt.subplots(1, 2, figsize=(14, 5))
@@ -1202,7 +1272,7 @@ def cmd_recovery(args):
                       cmap="viridis")
         fig.colorbar(im, ax=ax, fraction=0.04, pad=0.02)
     fig.tight_layout()
-    _savefig(fig, os.path.join(out, "fig_native_recovery"))
+    _savefig(fig, os.path.join(dirs["root"], "图_原生恢复"))
 
     # ---- adapted recovery (formula on adapted cache arrays) ----
     ad_rows = []
@@ -1210,8 +1280,8 @@ def cmd_recovery(args):
         ad_rows.extend(_adapted_recovery_rows(root, ds))
     ad = pd.DataFrame(ad_rows)
     if len(ad):
-        ad.to_csv(os.path.join(out, "adapted_recovery_summary.csv"),
-                  index=False)
+        ad.to_csv(os.path.join(dirs["root"],
+                                "表_适配后恢复.csv"), index=False)
         ok = ad[ad["status"] == "ok"]
         fig, ax = plt.subplots(figsize=(10, 5))
         pv = ok.pivot_table(index="pairing_id", columns="dataset",
@@ -1225,7 +1295,8 @@ def cmd_recovery(args):
                       cmap="viridis")
         fig.colorbar(im, ax=ax, fraction=0.04, pad=0.02)
         fig.tight_layout()
-        _savefig(fig, os.path.join(out, "fig_adapted_recovery"))
+        _savefig(fig, os.path.join(dirs["root"],
+                                   "图_适配后恢复"))
 
     # ---- encoded recovery (ridge from frozen branch embeddings) ----
     enc_rows = []
@@ -1238,7 +1309,8 @@ def cmd_recovery(args):
                     root, ds, fold, proto, meta, base, get_target))
     enc = pd.DataFrame(enc_rows)
     if len(enc):
-        enc.to_csv(os.path.join(out, "encoded_recovery_all_folds.csv"),
+        enc.to_csv(os.path.join(dirs["all_folds"],
+                                "表_编码恢复_逐折.csv"),
                    index=False)
         agg = (enc.groupby(["dataset", "protocol", "pairing_id",
                             "target_branch", "input_branch"], as_index=False)
@@ -1246,35 +1318,19 @@ def cmd_recovery(args):
                     r2_mean=("r2_test", "mean"),
                     r2_std=("r2_test", "std"),
                     rel_l2_mean=("rel_l2_test", "mean")))
-        agg.to_csv(os.path.join(out, "encoded_recovery_summary.csv"),
-                   index=False)
-        _recovery_figures(out, agg)
+        agg.to_csv(os.path.join(dirs["all_folds"],
+                                "表_编码恢复_全协议汇总.csv"), index=False)
+        for proto in PROTOCOLS:
+            agg[agg["protocol"] == proto].to_csv(
+                os.path.join(_proto_dir(dirs, proto),
+                             f"表_编码恢复_{PROTOCOL_DISPLAY[proto]}.csv"),
+                index=False)
+        _recovery_figures(dirs, agg)
 
-    manifest = {
-        "stage": "recovery",
-        "native_recovery_file": nr_path,
-        "native_note": "from formal stage2 results (native object level)",
-        "adapted_recovery_note": (
-            "Apply each pairing recovery formula to the adapted cache "
-            "arrays (T=1024 adaptation) and compare with adapted mother; "
-            "reports median/max relative L2 error over available instances "
-            "and valid mask elements."),
-        "encoded_recovery_note": (
-            "Ridge linear probe from frozen branch embeddings to the "
-            "adapted native target array (mother X for target_branch=X; "
-            "factor theta for target_branch=theta), fit on protocol train "
-            "split, evaluated on protocol test split; r2_test computed on "
-            "valid mask elements. Frozen encoder latent dimension is 8 for "
-            "all registered templates (heavy compression); low/negative R2 "
-            "is an encoded-level observation only, not evidence about native "
-            "object information."),
-        "files": sorted(os.listdir(out)),
-    }
-    A.write_json(os.path.join(out, "recovery_manifest.json"), manifest)
-    print(json.dumps(manifest, ensure_ascii=False, indent=2))
+    print(json.dumps({"stage": "recovery"}, ensure_ascii=False))
 
 
-def _recovery_figures(out, agg):
+def _recovery_figures(dirs, agg):
     for proto in PROTOCOLS:
         sub = agg[(agg["protocol"] == proto) &
                   (agg["target_branch"] == "X")]
@@ -1301,7 +1357,7 @@ def _recovery_figures(out, agg):
             fig.colorbar(im, ax=ax, fraction=0.04, pad=0.02)
             fig.tight_layout()
             _savefig(fig, os.path.join(
-                out, f"fig_encoded_recovery_{ds}_{proto}"))
+                _proto_ds_dir(dirs, proto, ds), "图_编码恢复"))
 
 
 # ===========================================================================
@@ -1357,7 +1413,7 @@ def _branch_cka_fold(root, ds, fold, protocol):
 
 def cmd_branch_cka(args):
     root = _root(args)
-    out = _out(args, "info_space", "relations")
+    dirs = _display_dirs(args)
     rows = []
     for ds in DATASETS:
         for fold in _fold_ids(ds, root):
@@ -1365,21 +1421,28 @@ def cmd_branch_cka(args):
                 rows.extend(_branch_cka_fold(root, ds, fold, proto))
     df = pd.DataFrame(rows)
     if len(df):
-        df.to_csv(os.path.join(out, "cka_stage2_branches_all_folds.csv.gz"),
-                  index=False, compression="gzip")
+        df.to_csv(os.path.join(dirs["all_folds"],
+                               "表_阶段2分支CKA_逐折.csv"),
+                  index=False)
         agg = (df.groupby(["dataset", "protocol", "pairing_id",
                            "branch_a", "branch_b"], as_index=False)
                .agg(n_folds=("fold", "nunique"),
                     cka_mean=("linear_cka", "mean"),
                     cka_std=("linear_cka", "std")))
-        agg.to_csv(os.path.join(out, "cka_stage2_branches_summary.csv"),
+        agg.to_csv(os.path.join(dirs["all_folds"],
+                                "表_阶段2分支CKA_全协议汇总.csv"),
                    index=False)
-        _branch_cka_figures(out, agg)
+        for proto in PROTOCOLS:
+            agg[agg["protocol"] == proto].to_csv(
+                os.path.join(_proto_dir(dirs, proto),
+                             f"表_阶段2分支CKA_{PROTOCOL_DISPLAY[proto]}.csv"),
+                index=False)
+        _branch_cka_figures(dirs, agg)
     print(json.dumps({"stage": "branch_cka", "n_rows": len(df)},
                      ensure_ascii=False))
 
 
-def _branch_cka_figures(out, agg):
+def _branch_cka_figures(dirs, agg):
     for proto in PROTOCOLS:
         sub = agg[agg["protocol"] == proto]
         if sub.empty:
@@ -1412,16 +1475,44 @@ def _branch_cka_figures(out, agg):
             fig.colorbar(im, ax=ax, fraction=0.04, pad=0.02)
             fig.tight_layout()
             _savefig(fig, os.path.join(
-                out, f"fig_cka_stage2_branches_{ds}_{proto}"))
+                _proto_ds_dir(dirs, proto, ds),
+                "图_阶段2分支CKA"))
 
 
 # ===========================================================================
+def cmd_manifest(args):
+    root = _root(args)
+    out_root = os.path.abspath(args.out_dir or os.path.join(
+        _root(args), DEFAULT_OUT))
+    files = []
+    for dp, _dn, fn in os.walk(out_root):
+        for f in fn:
+            files.append(os.path.relpath(os.path.join(dp, f), out_root))
+    manifest = {
+        "schema": "tactile_stage1_stage2_analysis_display/v2",
+        "mainline_protocol": PROTOCOL_MAIN,
+        "identity_protocols": [PROTOCOL_IDENTITY, PROTOCOL_IDENTITY_ACTION],
+        "source": {
+            "stage1": os.path.join(STAGE1_SUBDIR),
+            "stage2": os.path.join(STAGE2_SUBDIR)},
+        "script": "DomainBed/domainbed/scripts/"
+                  "analyze_tactile_stage1_stage2_results.py",
+        "helper": "DomainBed/domainbed/tactile_stage1_stage2_analysis.py",
+        "n_files": len(files),
+        "files": sorted(files),
+    }
+    A.write_json(os.path.join(out_root, "manifest.json"), manifest)
+    print(json.dumps({"stage": "manifest", "n_files": len(files)},
+                     ensure_ascii=False))
+
+
 def cmd_all(args):
     cmd_probes(args)
     cmd_pca(args)
     cmd_relations(args)
     cmd_branch_cka(args)
     cmd_recovery(args)
+    cmd_manifest(args)
 
 
 def main():
@@ -1431,7 +1522,8 @@ def main():
     sub = ap.add_subparsers(dest="command", required=True)
     for name, fn in (("probes", cmd_probes), ("pca", cmd_pca),
                      ("relations", cmd_relations), ("recovery", cmd_recovery),
-                     ("branch_cka", cmd_branch_cka), ("all", cmd_all)):
+                     ("branch_cka", cmd_branch_cka), ("manifest", cmd_manifest),
+                     ("all", cmd_all)):
         p = sub.add_parser(name)
         p.set_defaults(func=fn)
         if name == "relations":

@@ -95,6 +95,8 @@ def load_protocol_summary(result_path):
         "action": res.get("action"),
         "target": ps.get("target"),
         "classes": list(ps.get("classes") or []),
+        "dataset_action_class_names": list(
+            ps.get("dataset_action_class_names") or []),
         "held_out_subject": ps.get("held_out_subject"),
         "split_hash": ps.get("split_hash"),
         "n_expected": {},
