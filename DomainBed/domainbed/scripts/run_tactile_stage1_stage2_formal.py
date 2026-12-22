@@ -21,7 +21,9 @@ for _k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS",
 os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
 
 import argparse
+import errno
 import json
+import shutil
 import subprocess
 import sys
 import time
@@ -208,6 +210,9 @@ def cmd_run_sweep(args):
     if not set(gpus) <= allowed:
         raise ValueError(f"only physical GPUs 4,5,6,7 are permitted; got "
                          f"{gpus}")
+    slots_per_gpu = max(1, int(getattr(args, "slots_per_gpu", 1)))
+    slots = [(int(g), int(s_i)) for g in gpus
+             for s_i in range(slots_per_gpu)]
     # Build task queue
     tasks = []
     for ds in args.datasets:
@@ -227,13 +232,30 @@ def cmd_run_sweep(args):
         env[k] = "1"
     env.setdefault("CUDA_DEVICE_ORDER", "PCI_BUS_ID")
     events = []
+    disk_blocked = False
 
     def _log_ev(ev):
+        nonlocal disk_blocked
         ev["time_unix"] = time.time()
         events.append(ev)
-        with open(events_path, "a", encoding="utf-8") as f:
-            f.write(json.dumps(ev, ensure_ascii=False) + "\n")
-        print(json.dumps(ev, ensure_ascii=False), flush=True)
+        try:
+            with open(events_path, "a", encoding="utf-8") as f:
+                f.write(json.dumps(ev, ensure_ascii=False) + "\n")
+        except OSError as exc:
+            if exc.errno != errno.ENOSPC:
+                raise
+            disk_blocked = True
+        try:
+            print(json.dumps(ev, ensure_ascii=False), flush=True)
+        except OSError as exc:
+            if exc.errno != errno.ENOSPC:
+                raise
+            disk_blocked = True
+
+    def _free_bytes(path):
+        while not os.path.exists(path):
+            path = os.path.dirname(path)
+        return shutil.disk_usage(path).free
 
     pending = []
     skipped = []
@@ -252,20 +274,31 @@ def cmd_run_sweep(args):
     queue_idx = 0
     t_start = time.time()
     while pending or running:
-        # launch on free GPUs
-        for gpu in gpus:
-            if gpu in running:
+        free_bytes = min(_free_bytes(stage1_root), _free_bytes(stage2_root))
+        if free_bytes < float(args.min_free_gb) * 1024 ** 3:
+            if not disk_blocked:
+                _log_ev({"event": "pause_dispatch_low_disk",
+                         "free_bytes": free_bytes,
+                         "min_free_gb": args.min_free_gb})
+            disk_blocked = True
+        # launch on free (gpu, slot) slots
+        for slot in slots:
+            if disk_blocked:
+                break
+            if slot in running:
                 continue
             if not pending:
                 break
-            ds, fold = pending[queue_idx % len(pending)] if False else pending[0]
+            gpu, slot_idx = slot
+            ds, fold = pending[0]
             pending = pending[1:]
             rec = {"dataset": ds, "fold": fold, "gpu": gpu,
+                   "slot": int(slot_idx),
                    "attempt": attempts[(ds, fold)] + 1,
                    "start_time": time.time()}
             log_path = os.path.join(
                 log_dir, f"{F._safe_name(ds)}_fold{fold}_gpu{gpu}_"
-                         f"attempt{rec['attempt']}.log")
+                         f"s{slot_idx}_attempt{rec['attempt']}.log")
             cmd = [
                 sys.executable, script_path, "run-fold",
                 "--dataset", ds, "--fold", str(fold),
@@ -280,22 +313,29 @@ def cmd_run_sweep(args):
             ]
             if args.verbose:
                 cmd.append("--verbose")
-            lf = open(log_path, "w", encoding="utf-8")
+            lf = open(log_path, "a", encoding="utf-8")
+            lf.write("\n" + json.dumps({"event": "launch", "cmd": cmd,
+                                        "time_unix": time.time()},
+                                       ensure_ascii=False) + "\n")
+            lf.flush()
             proc = subprocess.Popen(cmd, stdout=lf, stderr=subprocess.STDOUT,
                                     env=env, start_new_session=True)
             rec.update({"proc": proc, "log_path": log_path, "log_fh": lf,
                         "cmd": cmd})
-            running[gpu] = rec
+            running[slot] = rec
             attempts[(ds, fold)] += 1
             _log_ev({"event": "launch", "dataset": ds, "fold": fold,
-                     "gpu": gpu, "attempt": rec["attempt"],
+                     "gpu": gpu, "slot": int(slot_idx),
+                     "attempt": rec["attempt"],
                      "log_path": log_path})
         if not running:
+            if disk_blocked:
+                break
             continue
         time.sleep(float(args.poll_seconds))
         now = time.time()
-        for gpu in list(running.keys()):
-            rec = running[gpu]
+        for slot in list(running.keys()):
+            rec = running[slot]
             proc = rec["proc"]
             rc = proc.poll()
             timed_out = (now - rec["start_time"]) > float(args.timeout_sec)
@@ -342,7 +382,7 @@ def cmd_run_sweep(args):
                         "returncode": rc, "reason": reason,
                         "attempt": rec["attempt"],
                         "log_path": rec["log_path"]})
-            del running[gpu]
+            del running[slot]
         state = {
             "schema": "tactile_stage1_stage2_queue_state/v1",
             "updated_at_unix": time.time(),
@@ -350,16 +390,23 @@ def cmd_run_sweep(args):
             "gpus": gpus,
             "pending": [{"dataset": d, "fold": f} for d, f in pending],
             "running": [{"dataset": r["dataset"], "fold": r["fold"],
-                         "gpu": g, "start_time": r["start_time"],
+                         "gpu": r["gpu"], "slot": r.get("slot"),
+                         "start_time": r["start_time"],
                          "attempt": r["attempt"]}
-                        for g, r in running.items()],
+                        for _slot, r in running.items()],
             "completed": completed,
             "skipped_completed": skipped,
             "failed_final": failed_final,
             "n_events": len(events),
             "events_log": events_path,
         }
-        F._write_json(state_path, state)
+        try:
+            F._write_json(state_path, state)
+        except OSError as exc:
+            if exc.errno != errno.ENOSPC:
+                raise
+            disk_blocked = True
+            _log_ev({"event": "pause_dispatch_state_disk_full"})
     final = {
         "schema": "tactile_stage1_stage2_queue_final/v1",
         "elapsed_sec": time.time() - t_start,
@@ -367,6 +414,9 @@ def cmd_run_sweep(args):
         "n_completed": len(completed),
         "n_skipped_completed": len(skipped),
         "n_failed_final": len(failed_final),
+        "status": ("paused_low_disk" if disk_blocked and pending
+                   else "finished"),
+        "pending": [{"dataset": d, "fold": f} for d, f in pending],
         "completed": completed,
         "skipped_completed": skipped,
         "failed_final": failed_final,
@@ -374,12 +424,17 @@ def cmd_run_sweep(args):
         "state_path": state_path,
         "events_log": events_path,
     }
-    F._write_json(os.path.join(log_dir, "queue_final.json"), final)
+    try:
+        F._write_json(os.path.join(log_dir, "queue_final.json"), final)
+    except OSError as exc:
+        if exc.errno != errno.ENOSPC:
+            raise
     print(json.dumps({k: v for k, v in final.items()
                       if k not in ("completed", "skipped_completed")},
                      ensure_ascii=False, indent=2))
-    if failed_final:
+    if failed_final or (disk_blocked and pending):
         raise SystemExit(2)
+
 
 
 def cmd_aggregate(args):
@@ -522,6 +577,10 @@ def main():
     p.add_argument("--timeout_sec", type=float, default=7200.0)
     p.add_argument("--retries", type=int, default=2)
     p.add_argument("--poll_seconds", type=float, default=5.0)
+    p.add_argument("--slots_per_gpu", type=int, default=1,
+                   help="concurrent run-fold processes per physical GPU")
+    p.add_argument("--min_free_gb", type=float, default=50.0,
+                   help="stop launching folds below this free-space reserve")
     p.add_argument("--skip_completed", action="store_true", default=True)
     p.add_argument("--no_skip_completed", dest="skip_completed",
                    action="store_false")

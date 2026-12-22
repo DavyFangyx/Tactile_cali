@@ -9,6 +9,8 @@ import os
 import shutil
 import tempfile
 import unittest
+from unittest import mock
+from types import SimpleNamespace
 from collections import OrderedDict
 
 import numpy as np
@@ -610,6 +612,81 @@ class TestFormalProtocolEvaluationAndCheckpoints(unittest.TestCase):
             self.assertEqual(evaluator.n_fits, 0)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+class TestMinimalArtifactStorage(unittest.TestCase):
+    def test_queue_low_disk_keeps_pending_without_launching(self):
+        from domainbed.scripts import run_tactile_stage1_stage2_formal as runner
+        with tempfile.TemporaryDirectory() as tmp:
+            args = SimpleNamespace(
+                split_dir=None, gpus="4", datasets=["TactileSelfAction"],
+                folds=None, skip_completed=True, min_free_gb=50.)
+            with mock.patch.object(runner, "_project_root", return_value=tmp), \
+                    mock.patch.object(runner, "_stage_roots", return_value=(tmp, tmp)), \
+                    mock.patch.object(runner, "_cache_root", return_value=tmp), \
+                    mock.patch.object(F, "_split_binding_info", return_value={"n_folds": 2}), \
+                    mock.patch.object(runner, "_task_completed", return_value=False), \
+                    mock.patch.object(runner.shutil, "disk_usage", return_value=SimpleNamespace(free=0)), \
+                    mock.patch.object(runner.subprocess, "Popen") as launch, \
+                    mock.patch("builtins.print"):
+                with self.assertRaises(SystemExit) as raised:
+                    runner.cmd_run_sweep(args)
+                self.assertEqual(raised.exception.code, 2)
+                launch.assert_not_called()
+            final = F._read_json(os.path.join(tmp, "logs", "queue", "queue_final.json"))
+            self.assertEqual(final["status"], "paused_low_disk")
+            self.assertEqual(len(final["pending"]), 2)
+            self.assertEqual(final["n_failed_final"], 0)
+
+    def test_new_version_checkpoint_can_load_without_probe_weights(self):
+        records = _records()
+        protocol = EV.build_task_loso_protocol(
+            records, held_out_subject="S3", val_fraction=0.25, seed=0)
+        items = {r["instance_id"]: {"array": np.array([r["label"], 1.], dtype=np.float32)}
+                 for r in records}
+        result = EV.evaluate_branch_on_protocol(
+            protocol, items, class_names=["walk", "run"],
+            branch_spec={"structure": "lowdim", "template": "LowDimEncoder",
+                         "shape": [2], "time_axis": False, "binary": False},
+            encoder_config=F.encoder_config_for_version("per_timestep_128_v1"),
+            readout_config={"steps": 1, "mlp_steps": 1, "eval_every": 1,
+                            "nonlinear_readout": True, "seed": 0},
+            return_objects=True)
+        self.assertTrue(result["evaluated"])
+        with tempfile.TemporaryDirectory() as tmp:
+            idx = F.save_branch_checkpoint(result, tmp, {
+                "split_hash": "test", "task_card_sha256": "card",
+                "train_indices_hash": "train", "val_indices_hash": "val",
+                "test_indices_hash": "test", "seed": 0})
+            self.assertFalse(idx["probe_checkpoints_retained"])
+            self.assertTrue(os.path.exists(os.path.join(tmp, "encoder.pt")))
+            self.assertFalse(os.path.exists(os.path.join(tmp, "readout_linear.pt")))
+            self.assertFalse(os.path.exists(os.path.join(tmp, "readout_mlp.pt")))
+            check = F.validate_checkpoint_dir(tmp)
+            self.assertTrue(check["valid"], check["errors"])
+
+    def test_result_json_keeps_metrics_without_feature_vectors(self):
+        obj = {"loss": 0.123, "completed": True, "summary": {
+            "embedding_standardization": {
+                "mean": [2.0] * 131072, "std": [3.0] * 131072,
+                "source": "train"}}}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "result.json")
+            F._write_json(path, obj)
+            saved = F._read_json(path)
+            self.assertEqual(saved["loss"], obj["loss"])
+            self.assertTrue(saved["completed"])
+            self.assertLess(os.path.getsize(path), 2048)
+            meta = saved["summary"]["embedding_standardization"]
+            self.assertEqual(meta["embedding_dim"], 131072)
+            self.assertEqual(meta["source"], "train")
+            self.assertNotIn("mean", meta)
+            self.assertEqual(len(obj["summary"]["embedding_standardization"]["mean"]), 131072)
+            with mock.patch.object(F.os, "replace", side_effect=OSError(28, "full")):
+                with self.assertRaises(OSError):
+                    F._write_json(path, {"loss": 999})
+            self.assertEqual(F._read_json(path), saved)
+            self.assertFalse(os.path.exists(path + ".tmp"))
+
 
 if __name__ == "__main__":
     unittest.main()

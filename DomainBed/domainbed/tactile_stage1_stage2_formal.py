@@ -59,6 +59,7 @@ TARGET_T = 1024
 FORMAL_SCHEMA = "tactile_stage1_stage2_formal/v1"
 ADAPTED_CACHE_SCHEMA = "tactile_stage1_stage2_adapted_cache/v1"
 CHECKPOINT_SCHEMA = "tactile_stage1_stage2_checkpoint/v1"
+MINIMAL_ARTIFACT_POLICY = "encoder_metrics_predictions_v1"
 
 FORMAL_SEED = 0
 FORMAL_ENCODER_CONFIG = ENC.merge_encoder_config({
@@ -180,13 +181,47 @@ def _json_safe(obj):
     return str(obj)
 
 
+def _result_storage_summary(obj):
+    """Keep results/configuration; feature preprocessing is recomputable.
+
+    In-memory probe artifacts remain untouched. A result summary must never
+    repeat a 131072-element preprocessing vector in each enclosing JSON.
+    """
+    if isinstance(obj, dict):
+        out = {}
+        for k, v in obj.items():
+            if k == "_artifacts":
+                continue
+            if k == "embedding_standardization" and isinstance(v, dict):
+                meta = {a: b for a, b in v.items()
+                        if a not in ("mean", "std")}
+                if "mean" in v:
+                    meta["embedding_dim"] = int(np.size(v["mean"]))
+                meta.update({
+                    "storage": "recompute_from_encoder_and_train_instance_ids",
+                    "std_threshold": 1e-8, "constant_scale": 1.0,
+                })
+                out[k] = meta
+            else:
+                out[k] = _result_storage_summary(v)
+        return out
+    if isinstance(obj, (list, tuple)):
+        return [_result_storage_summary(v) for v in obj]
+    return obj
+
+
 def _write_json(path, obj):
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(_json_safe(obj), f, ensure_ascii=False, indent=2,
-                  allow_nan=False)
-    os.replace(tmp, path)
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(_json_safe(_result_storage_summary(obj)), f,
+                      ensure_ascii=False, indent=2, allow_nan=False)
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
 
 
 def _read_json(path):
@@ -2338,9 +2373,10 @@ def _prediction_json(preds):
 
 def save_branch_checkpoint(branch_result, out_dir, provenance, *,
                            stage_name="stage1"):
-    """Save encoder/readout state_dicts, predictions and provenance.
+    """Save the best encoder, predictions, results and provenance.
 
-    Returns a checkpoint index record with absolute paths and sha256 hashes.
+    Probe weights are retained only for legacy runs. Returns an index with
+    absolute paths and sha256 hashes of the retained files.
     """
     if not branch_result or not branch_result.get("evaluated"):
         return {
@@ -2375,6 +2411,8 @@ def save_branch_checkpoint(branch_result, out_dir, provenance, *,
         if v is None:
             v = enc_summary.get(k)
         rep_fields[k] = _json_safe(v)
+    minimal = (rep_fields.get("representation_version") ==
+               ENC.REPRESENTATION_VERSION_PER_TIMESTEP_128_V1)
     prov.update({
         "checkpoint_schema": CHECKPOINT_SCHEMA,
         "stage": stage_name,
@@ -2400,8 +2438,13 @@ def save_branch_checkpoint(branch_result, out_dir, provenance, *,
     def _save_torch(name, payload):
         path = os.path.join(out_dir, name)
         tmp = path + ".tmp"
-        torch.save(payload, tmp)
-        os.replace(tmp, path)
+        try:
+            torch.save(payload, tmp)
+            os.replace(tmp, path)
+        except BaseException:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+            raise
         files[name] = {"sha256": _sha256_file(path),
                        "bytes": int(os.path.getsize(path))}
         return path
@@ -2424,9 +2467,17 @@ def save_branch_checkpoint(branch_result, out_dir, provenance, *,
         "state_dict": enc_art["state_dict"],
     }
     enc_payload.update(rep_fields)
+    if minimal:
+        enc_payload["artifact_policy"] = MINIMAL_ARTIFACT_POLICY
+        enc_payload["readout_configs"] = {
+            key: {"model": value.get("config"),
+                  "training": (value.get("summary") or {}).get("config")}
+            for key in ("readout_linear", "readout_mlp")
+            if (value := art.get(key))
+        }
     enc_path = _save_torch("encoder.pt", enc_payload)
     lin_art = art["readout_linear"]
-    lin_path = _save_torch("readout_linear.pt", {
+    lin_path = None if minimal else _save_torch("readout_linear.pt", {
         "schema": CHECKPOINT_SCHEMA,
         "provenance": prov,
         "state_dict": lin_art["state_dict"],
@@ -2437,7 +2488,7 @@ def save_branch_checkpoint(branch_result, out_dir, provenance, *,
            ("representation_version", "analysis_view", "config_hash")},
     })
     mlp_path = None
-    if art.get("readout_mlp"):
+    if art.get("readout_mlp") and not minimal:
         mlp_art = art["readout_mlp"]
         mlp_path = _save_torch("readout_mlp.pt", {
             "schema": CHECKPOINT_SCHEMA,
@@ -2451,7 +2502,7 @@ def save_branch_checkpoint(branch_result, out_dir, provenance, *,
         })
     aux_paths = {}
     aux_art = art.get("aux")
-    if aux_art:
+    if aux_art and not minimal:
         for aux_name in ("action_only", "joint_XY"):
             if aux_name not in aux_art:
                 continue
@@ -2542,13 +2593,18 @@ def save_branch_checkpoint(branch_result, out_dir, provenance, *,
         "sha256": _sha256_file(prov_path),
         "bytes": int(os.path.getsize(prov_path))}
     res_path = os.path.join(out_dir, "branch_result.json")
-    _write_json(res_path, _strip_artifacts(branch_result))
+    _write_json(res_path, {k: v for k, v in branch_result.items()
+                           if k not in ("checkpoint", "_artifacts")})
     files["branch_result.json"] = {
         "sha256": _sha256_file(res_path),
         "bytes": int(os.path.getsize(res_path))}
     index = {
         "schema": CHECKPOINT_SCHEMA,
         "status": "saved",
+        "artifact_policy": (MINIMAL_ARTIFACT_POLICY if minimal else
+                            "encoder_and_readouts_legacy"),
+        "probe_checkpoints_retained": not minimal,
+        "probe_reproduction": "saved encoder + training ids/config/seed",
         "checkpoint_saved": True,
         "dir": os.path.abspath(out_dir),
         "encoder_checkpoint_path": enc_path,
@@ -2577,6 +2633,10 @@ def save_branch_checkpoint(branch_result, out_dir, provenance, *,
     }
     idx_path = os.path.join(out_dir, "checkpoint_index.json")
     _write_json(idx_path, index)
+    if minimal:
+        for name in os.listdir(out_dir):
+            if name.startswith("readout") and name.endswith(".pt"):
+                os.unlink(os.path.join(out_dir, name))
     return index
 
 
