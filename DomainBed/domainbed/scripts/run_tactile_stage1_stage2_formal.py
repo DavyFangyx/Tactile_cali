@@ -46,9 +46,46 @@ DEFAULT_STAGE1_ROOT = os.path.join(
     "experiments", "full_sequence_har", "stage1_axis_formal")
 DEFAULT_STAGE2_ROOT = os.path.join(
     "experiments", "full_sequence_har", "stage2_decoupling_formal")
+DEFAULT_STAGE1_ROOT_PER_TIMESTEP_128_V1 = os.path.join(
+    "experiments", "full_sequence_har",
+    "stage1_axis_formal_per_timestep_128_v1")
+DEFAULT_STAGE2_ROOT_PER_TIMESTEP_128_V1 = os.path.join(
+    "experiments", "full_sequence_har",
+    "stage2_decoupling_formal_per_timestep_128_v1")
+DEFAULT_CACHE_ROOT = os.path.join(
+    "experiments", "full_sequence_har", "stage1_axis_formal",
+    "adapted_cache")
 DEFAULT_CACHE_SUBDIR = "adapted_cache"
 DEFAULT_SPLIT_DIR = os.path.join(
     "experiments", "full_sequence_har", "splits")
+
+
+def _version(args):
+    return str(getattr(args, "representation_version", None) or
+               F.ENC.REPRESENTATION_VERSION_LEGACY)
+
+
+def _is_new_version(args):
+    return _version(args) == F.ENC.REPRESENTATION_VERSION_PER_TIMESTEP_128_V1
+
+
+def _stage_roots(args, root):
+    default_s1 = (DEFAULT_STAGE1_ROOT_PER_TIMESTEP_128_V1
+                  if _is_new_version(args) else DEFAULT_STAGE1_ROOT)
+    default_s2 = (DEFAULT_STAGE2_ROOT_PER_TIMESTEP_128_V1
+                  if _is_new_version(args) else DEFAULT_STAGE2_ROOT)
+    s1 = _resolve(getattr(args, "stage1_root", None) or default_s1, root)
+    s2 = _resolve(getattr(args, "stage2_root", None) or default_s2, root)
+    return s1, s2
+
+
+def _cache_root(args, root, stage1_root):
+    if getattr(args, "cache_root", None):
+        return _resolve(args.cache_root, root)
+    default_cache = _resolve(DEFAULT_CACHE_ROOT, root)
+    if os.path.isdir(default_cache):
+        return default_cache
+    return os.path.join(stage1_root, DEFAULT_CACHE_SUBDIR)
 
 
 def _resolve(path, project_root):
@@ -82,9 +119,8 @@ def _project_root(args):
 
 def cmd_build_cache(args):
     root = _project_root(args)
-    stage1_root = _resolve(args.stage1_root or DEFAULT_STAGE1_ROOT, root)
-    cache_root = _resolve(args.cache_root or os.path.join(
-        args.stage1_root or DEFAULT_STAGE1_ROOT, DEFAULT_CACHE_SUBDIR), root)
+    stage1_root, _ = _stage_roots(args, root)
+    cache_root = _cache_root(args, root, stage1_root)
     split_dir = _resolve(args.split_dir or DEFAULT_SPLIT_DIR, root)
     results = []
     for ds in args.datasets:
@@ -103,23 +139,24 @@ def cmd_build_cache(args):
 
 def cmd_run_fold(args):
     root = _project_root(args)
-    stage1_root = _resolve(args.stage1_root or DEFAULT_STAGE1_ROOT, root)
-    stage2_root = _resolve(args.stage2_root or DEFAULT_STAGE2_ROOT, root)
-    cache_root = _resolve(args.cache_root or os.path.join(
-        args.stage1_root or DEFAULT_STAGE1_ROOT, DEFAULT_CACHE_SUBDIR), root)
+    stage1_root, stage2_root = _stage_roots(args, root)
+    cache_root = _cache_root(args, root, stage1_root)
     split_dir = _resolve(args.split_dir or DEFAULT_SPLIT_DIR, root)
     device = _parse_device(args.device, args.allowed_cuda_devices)
+    enc_cfg = F.encoder_config_for_version(_version(args))
     t0 = time.time()
     res = F.run_fold_formal(
         args.dataset, int(args.fold), device=device, project_root=root,
         cache_root=cache_root, stage1_out_dir=stage1_root,
         stage2_out_dir=stage2_root, split_dir=split_dir,
         resume=not args.no_resume, verbose=args.verbose,
+        encoder_config=enc_cfg,
         max_objects=args.max_objects, max_protocols=args.max_protocols,
         max_pairings=args.max_pairings)
     out = {
         "dataset": args.dataset, "fold": int(args.fold),
         "device": device,
+        "representation_version": _version(args),
         "elapsed_sec": round(time.time() - t0, 2),
         "stage1_completed": res["stage1"].get("completed"),
         "stage2_completed": res["stage2"].get("completed"),
@@ -163,10 +200,8 @@ def _task_completed(stage_root, dataset, fold):
 
 def cmd_run_sweep(args):
     root = _project_root(args)
-    stage1_root = _resolve(args.stage1_root or DEFAULT_STAGE1_ROOT, root)
-    stage2_root = _resolve(args.stage2_root or DEFAULT_STAGE2_ROOT, root)
-    cache_root = _resolve(args.cache_root or os.path.join(
-        args.stage1_root or DEFAULT_STAGE1_ROOT, DEFAULT_CACHE_SUBDIR), root)
+    stage1_root, stage2_root = _stage_roots(args, root)
+    cache_root = _cache_root(args, root, stage1_root)
     split_dir = _resolve(args.split_dir or DEFAULT_SPLIT_DIR, root)
     gpus = [int(x) for x in str(args.gpus).split(",") if str(x).strip()]
     allowed = {4, 5, 6, 7}
@@ -241,6 +276,7 @@ def cmd_run_sweep(args):
                 "--stage2_root", stage2_root,
                 "--cache_root", cache_root,
                 "--split_dir", split_dir,
+                "--representation_version", _version(args),
             ]
             if args.verbose:
                 cmd.append("--verbose")
@@ -348,10 +384,8 @@ def cmd_run_sweep(args):
 
 def cmd_aggregate(args):
     root = _project_root(args)
-    stage1_root = _resolve(args.stage1_root or DEFAULT_STAGE1_ROOT, root)
-    stage2_root = _resolve(args.stage2_root or DEFAULT_STAGE2_ROOT, root)
-    cache_root = _resolve(args.cache_root or os.path.join(
-        args.stage1_root or DEFAULT_STAGE1_ROOT, DEFAULT_CACHE_SUBDIR), root)
+    stage1_root, stage2_root = _stage_roots(args, root)
+    cache_root = _cache_root(args, root, stage1_root)
     split_dir = _resolve(args.split_dir or DEFAULT_SPLIT_DIR, root)
     s1 = F.aggregate_stage1_formal(
         stage1_root, args.datasets, cache_root=cache_root,
@@ -365,10 +399,8 @@ def cmd_aggregate(args):
 
 def cmd_validate(args):
     root = _project_root(args)
-    stage1_root = _resolve(args.stage1_root or DEFAULT_STAGE1_ROOT, root)
-    stage2_root = _resolve(args.stage2_root or DEFAULT_STAGE2_ROOT, root)
-    cache_root = _resolve(args.cache_root or os.path.join(
-        args.stage1_root or DEFAULT_STAGE1_ROOT, DEFAULT_CACHE_SUBDIR), root)
+    stage1_root, stage2_root = _stage_roots(args, root)
+    cache_root = _cache_root(args, root, stage1_root)
     split_dir = _resolve(args.split_dir or DEFAULT_SPLIT_DIR, root)
     res = F.validate_formal_outputs(
         stage1_root, stage2_root, cache_root=cache_root, datasets=args.datasets,
@@ -383,20 +415,20 @@ def cmd_validate(args):
 
 def cmd_smoke(args):
     root = _project_root(args)
-    stage1_root = _resolve(args.stage1_root or DEFAULT_STAGE1_ROOT, root)
-    stage2_root = _resolve(args.stage2_root or DEFAULT_STAGE2_ROOT, root)
+    stage1_root, stage2_root = _stage_roots(args, root)
     smoke_s1 = os.path.join(stage1_root, "smoke")
     smoke_s2 = os.path.join(stage2_root, "smoke")
-    cache_root = _resolve(args.cache_root or os.path.join(
-        args.stage1_root or DEFAULT_STAGE1_ROOT, DEFAULT_CACHE_SUBDIR), root)
+    cache_root = _cache_root(args, root, stage1_root)
     split_dir = _resolve(args.split_dir or DEFAULT_SPLIT_DIR, root)
     device = _parse_device(args.device, args.allowed_cuda_devices)
+    enc_cfg = F.encoder_config_for_version(_version(args))
     t0 = time.time()
     res = F.run_fold_formal(
         args.dataset, int(args.fold), device=device, project_root=root,
         cache_root=cache_root, stage1_out_dir=smoke_s1,
         stage2_out_dir=smoke_s2, split_dir=split_dir, resume=False,
-        verbose=True, max_objects=int(args.max_objects),
+        verbose=True, encoder_config=enc_cfg,
+        max_objects=int(args.max_objects),
         max_protocols=int(args.max_protocols),
         max_pairings=int(args.max_pairings))
     # validate saved checkpoints and leakage/protocol isolation in smoke
@@ -453,6 +485,13 @@ def main():
         p.add_argument("--stage2_root", default=None)
         p.add_argument("--cache_root", default=None)
         p.add_argument("--split_dir", default=None)
+        p.add_argument(
+            "--representation_version", default=F.ENC.
+            REPRESENTATION_VERSION_LEGACY,
+            choices=[F.ENC.REPRESENTATION_VERSION_LEGACY,
+                     F.ENC.REPRESENTATION_VERSION_PER_TIMESTEP_128_V1],
+            help="per_timestep_128_v1 writes to a separate versioned "
+                 "results directory by default")
         p.add_argument("--datasets", nargs="+", default=list(
             SD.DEFAULT_TASK_DATASETS if hasattr(SD, "DEFAULT_TASK_DATASETS")
             else ["TactileSelfAction", "TactileUnderPressureAction",

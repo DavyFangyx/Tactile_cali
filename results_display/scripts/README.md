@@ -34,3 +34,26 @@ python results_display/scripts/d_test3_contact.py --dataset moveport --gif \
 
 `outputs/session_sheets_9/` 的重新生成入口位于
 `experiments/relative_quasi_static_reference_analysis/scripts/make_sheets_9per_page.py`，输出目录已指向本目录的 `outputs/session_sheets_9/`。
+
+
+## 阶段一／二结果整理
+
+- `present_stage12_results.py`：只重绘既有结果；PNG输出。F／CKA为对象关系主展示，探针为标签关系主展示；PCA只按真实标签着色，不聚类。
+- `complete_stage12_relations.py`：读取冻结编码，补齐逐折PCA／k=5和阶段二F，再整理四类关系，不重训编码器或探针。
+
+在项目根运行：
+
+```bash
+python results_display/scripts/present_stage12_results.py
+experiments/posture_benchmark/.venv/bin/python results_display/scripts/complete_stage12_relations.py
+```
+
+仅刷新关系计算原表可加 `--aggregate-only`，复用已有PCA补算结果。计算更新后，用下面命令分别收纳两阶段结果：
+
+```bash
+python results_display/scripts/present_stage12_results.py --organize-only
+```
+
+已有关系结果直接绘为PNG：`python results_display/scripts/complete_stage12_relations.py --plot-only`。不需要浏览器；不重算PCA、不训练。
+
+`bidirectional_recovery.py` 为已有双向恢复试算脚本；结果图分别写入阶段一／阶段二的补充目录，原始数据保留在共享计算来源中。

@@ -30,6 +30,12 @@ import numpy as np
 
 from domainbed import tactile_axis_operators as OPS
 from domainbed import tactile_stage2_decoupling as S2
+from domainbed import tactile_sequence_component_encoders as ENC
+
+
+def _sha256_json(obj) -> str:
+    blob = json.dumps(obj, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
 
 # ---------------------------------------------------------------------------
@@ -1391,6 +1397,40 @@ def _fit_aux_regression_readouts(Z, y, aux, ro_cfg, device, seed):
     return out, artifacts
 
 
+def _representation_public_fields(encoder, template_info):
+    s = encoder.summary()
+    return {
+        "representation_version": s.get("representation_version"),
+        "encoder_template": s.get("encoder_template"),
+        "input_shape": s.get("input_shape"),
+        "target_shape": s.get("target_shape"),
+        "latent_shape": s.get("latent_shape"),
+        "feature_width": s.get("feature_width"),
+        "time_axis": s.get("time_axis"),
+        "analysis_view": s.get("analysis_view"),
+        "model_visible_inputs": s.get("model_visible_inputs"),
+        "numerical_preprocess_reference": s.get(
+            "numerical_preprocess_reference"),
+        "config_hash": s.get("config_hash"),
+        "optimizer": s.get("optimizer"),
+        "learning_rate": s.get("learning_rate"),
+        "weight_decay": s.get("weight_decay"),
+        "batch_size": s.get("batch_size"),
+        "max_epochs": s.get("max_epochs"),
+        "actual_epochs": s.get("actual_epochs"),
+        "actual_updates": s.get("actual_updates"),
+        "best_epoch": s.get("best_epoch"),
+        "selection_metric": s.get("selection_metric"),
+        "self_reconstruction_train": s.get("self_reconstruction_train"),
+        "self_reconstruction_val": s.get("self_reconstruction_val"),
+        "self_reconstruction_test": s.get("self_reconstruction_test"),
+        "representation_variance": s.get("representation_variance"),
+        "effective_rank": s.get("effective_rank"),
+        "fidelity_status": s.get("fidelity_status"),
+        "fidelity_reason": s.get("fidelity_reason"),
+    }
+
+
 def _build_template_info(branch_id, input_shape, branch_spec=None,
                          encoder_config=None):
     from domainbed import tactile_sequence_component_encoders as ENC
@@ -1677,12 +1717,27 @@ def evaluate_branch_on_protocol(protocol, branch_items_by_id, *,
         prep["train"]["arrays"], prep["train"]["masks"],
         prep["val"]["arrays"], prep["val"]["masks"],
         template_info, config=enc_cfg, seed=seed, device=device)
+    # Source-train element-mean baseline is shared by train/val/test S.
+    baseline = encoder.train_baseline
     Z = {}
     recon = {}
     for side in sides:
         Z[side] = encoder.encode_batch(prep[side]["arrays"])
         recon[side] = encoder.reconstruction_metrics(
-            prep[side]["arrays"], prep[side]["masks"])
+            prep[side]["arrays"], prep[side]["masks"], baseline=baseline)
+    encoder.self_reconstruction = {side: recon[side] for side in sides}
+    if ENC.is_per_timestep_128_v1(enc_cfg):
+        diags = {}
+        for side in sides:
+            diags[side] = encoder.representation_diagnostics(
+                prep[side]["arrays"], split=side)
+        encoder.diagnostics = diags
+    ff = ENC.classify_fidelity(
+        encoder.self_reconstruction, encoder.diagnostics,
+        identity_retain=bool(encoder.identity_retain))
+    encoder.fidelity_status = ff["fidelity_status"]
+    encoder.fidelity_reason = ff["fidelity_reason"]
+    rep_fields = _representation_public_fields(encoder, template_info)
     # target labels
     if labels_by_id is None:
         labels_by_id = protocol.get("label_by_instance_id", {})
@@ -1800,11 +1855,18 @@ def evaluate_branch_on_protocol(protocol, branch_items_by_id, *,
             "template_info": template_info,
             "encoder": encoder.summary(),
             "encoder_reconstruction": recon,
+            **rep_fields,
             "encoder_fit_labels_used": False,
             "encoder_fit_labels_used_flag": False,
             "labels_used_for_encoder_fit": False,
             "labels_used_for_encoder_selection": False,
             "test_labels_used_for_fit_or_selection": False,
+            "train_indices_hash": _sha256_json(
+                [str(x) for x in ids_by_side["train"]]),
+            "val_indices_hash": _sha256_json(
+                [str(x) for x in ids_by_side["val"]]),
+            "test_indices_hash": _sha256_json(
+                [str(x) for x in ids_by_side["test"]]),
             "readout": {
                 "primary_arch": "linear",
                 "linear": {
@@ -1867,6 +1929,8 @@ def evaluate_branch_on_protocol(protocol, branch_items_by_id, *,
                     "best_val_loss": encoder.best_val_loss,
                     "selection": "source_val_reconstruction_loss_only",
                     "labels_used_for_encoder_fit": False,
+                    **rep_fields,
+                    "encoder_summary": encoder.summary(),
                 },
                 "readout_linear": {
                     "state_dict": lin["model_state_dict"],
@@ -1892,6 +1956,16 @@ def evaluate_branch_on_protocol(protocol, branch_items_by_id, *,
                 "embeddings": {
                     side: np.asarray(Z[side], dtype=np.float32)
                     for side in sides},
+                "embeddings_meta": {
+                    "representation_version": getattr(
+                        encoder, "representation_version", None),
+                    "analysis_view": getattr(encoder, "analysis_view", None),
+                    "latent_shape": getattr(encoder, "latent_shape", None),
+                    "feature_width": getattr(encoder, "feature_width", None),
+                    "feature_dim_flat": int(
+                        np.asarray(Z["train"]).shape[1])
+                    if np.asarray(Z["train"]).ndim == 2 else None,
+                },
                 "aux": aux_art,
             }
         return out
@@ -1968,9 +2042,16 @@ def evaluate_branch_on_protocol(protocol, branch_items_by_id, *,
             "template_info": template_info,
             "encoder": encoder.summary(),
             "encoder_reconstruction": recon,
+            **rep_fields,
             "encoder_fit_labels_used": False,
             "labels_used_for_encoder_fit": False,
             "test_labels_used_for_fit_or_selection": False,
+            "train_indices_hash": _sha256_json(
+                [str(x) for x in ids_by_side["train"]]),
+            "val_indices_hash": _sha256_json(
+                [str(x) for x in ids_by_side["val"]]),
+            "test_indices_hash": _sha256_json(
+                [str(x) for x in ids_by_side["test"]]),
             "readout": {
                 "primary_arch": "linear",
                 "linear": _public(lin),
@@ -2016,6 +2097,8 @@ def evaluate_branch_on_protocol(protocol, branch_items_by_id, *,
                     "best_val_loss": encoder.best_val_loss,
                     "selection": "source_val_reconstruction_loss_only",
                     "labels_used_for_encoder_fit": False,
+                    **rep_fields,
+                    "encoder_summary": encoder.summary(),
                 },
                 "readout_linear": {
                     "state_dict": lin["model_state_dict"],
@@ -2042,11 +2125,410 @@ def evaluate_branch_on_protocol(protocol, branch_items_by_id, *,
                 "embeddings": {
                     side: np.asarray(Z[side], dtype=np.float32)
                     for side in sides},
+                "embeddings_meta": {
+                    "representation_version": getattr(
+                        encoder, "representation_version", None),
+                    "analysis_view": getattr(encoder, "analysis_view", None),
+                    "latent_shape": getattr(encoder, "latent_shape", None),
+                    "feature_width": getattr(encoder, "feature_width", None),
+                    "feature_dim_flat": int(
+                        np.asarray(Z["train"]).shape[1])
+                    if np.asarray(Z["train"]).ndim == 2 else None,
+                },
                 "aux": aux_art,
             }
         return out
     else:
         raise ValueError(f"unsupported target_kind {target_kind!r}")
+
+
+def evaluate_joint_concat_branch(protocol, theta_res, r_res, *,
+                                 common_ids_by_side,
+                                 target_kind="classification",
+                                 labels_by_id=None, class_names=None,
+                                 readout_config=None, device="cpu", seed=0,
+                                 branch_name="joint",
+                                 aux_features_by_id=None,
+                                 require_version=None,
+                                 return_objects=False):
+    """Stage-2 joint main reference: concat(Z_theta, Z_R), no joint encoder.
+
+    Both branch feature views must be ``ordered_flatten`` features from the
+    same representation version and aligned by common instance ID; the joint
+    readout takes the concatenated feature row directly.
+    """
+    require_version = (require_version or
+                       ENC.REPRESENTATION_VERSION_PER_TIMESTEP_128_V1)
+    ro_cfg = dict(readout_config or {})
+    sides = ("train", "val", "test")
+    for name, res in (("theta", theta_res), ("R", r_res)):
+        if res is None or not res.get("evaluated"):
+            return {
+                "branch": branch_name, "status": "joint_concat_parent_branch_"
+                "not_evaluated", "reason": f"{name}_branch_not_evaluated",
+                "evaluated": False, "instance_ids": common_ids_by_side,
+                "n_train": len(common_ids_by_side.get("train", [])),
+                "n_val": len(common_ids_by_side.get("val", [])),
+                "n_test": len(common_ids_by_side.get("test", [])),
+                "metrics": {}, "loss_R_Q": None, "U_Q": None,
+                "labels_used_for_encoder_fit": False,
+                "joint_reference": "concat(Z_theta,Z_R)",
+                "joint_encoder_trained": False,
+            }
+        chk = ENC.validate_representation_record(
+            {
+                "representation_version": res.get("representation_version"),
+                "analysis_view": res.get("analysis_view"),
+                "encoder_template": res.get("encoder_template"),
+                "input_shape": res.get("input_shape"),
+                "latent_shape": res.get("latent_shape"),
+                "feature_width": res.get("feature_width"),
+                "target_shape": res.get("target_shape"),
+                "model_visible_inputs": res.get("model_visible_inputs"),
+                "numerical_preprocess_reference": res.get(
+                    "numerical_preprocess_reference"),
+            },
+            expected_version=require_version,
+            expected_analysis_view="ordered_flatten")
+        if not chk["valid"]:
+            raise ValueError(
+                f"joint concat branch {name} version isolation failed: "
+                f"{chk['errors']}")
+    def _aligned(res):
+        art = res.get("_artifacts") or {}
+        emb = art.get("embeddings") or {}
+        ids_art = {}
+        for side in sides:
+            ids_art[side] = [str(x) for x in
+                             ((res.get("instance_ids") or {}).get(side) or [])]
+        out = {}
+        for side in sides:
+            target_ids = [str(x) for x in common_ids_by_side.get(side, [])]
+            if side not in emb:
+                raise ValueError(f"joint concat: missing {side} embeddings")
+            e = np.asarray(emb[side], dtype=np.float32)
+            if e.ndim != 2:
+                raise ValueError(
+                    f"joint concat: embeddings must be ordered_flatten 2D, "
+                    f"got {e.shape}")
+            if ids_art[side] != target_ids:
+                if len(ids_art[side]) != len(target_ids) or \
+                        set(ids_art[side]) != set(target_ids):
+                    raise ValueError(
+                        f"joint concat: {side} instance ids differ from "
+                        f"common support")
+                pos = {iid: j for j, iid in enumerate(ids_art[side])}
+                e = e[[pos[i] for i in target_ids]]
+            out[side] = e
+            ids_art[side] = target_ids
+        return out, ids_art
+    zt, ids_by_side = _aligned(theta_res)
+    zr, ids_r = _aligned(r_res)
+    if any(ids_r[s] != ids_by_side[s] for s in sides):
+        raise ValueError("joint concat: theta/R instance id alignment failed")
+    Z = {side: np.concatenate([zt[side], zr[side]], axis=1)
+         for side in sides}
+    theta_dim = int(zt["train"].shape[1])
+    r_dim = int(zr["train"].shape[1])
+    joint_dim = int(Z["train"].shape[1])
+    if labels_by_id is None:
+        labels_by_id = protocol.get("label_by_instance_id", {})
+    def _ids_hash(ids):
+        return _sha256_json([str(x) for x in ids])
+    ids_hashes = {s: _ids_hash(ids_by_side[s]) for s in sides}
+    joint_meta = {
+        "joint_reference": "concat(Z_theta,Z_R)",
+        "joint_encoder_trained": False,
+        "joint_feature_view": "ordered_flatten_concatenation",
+        "theta_embedding_dim": theta_dim,
+        "R_embedding_dim": r_dim,
+        "joint_embedding_dim": joint_dim,
+        "representation_version": require_version,
+        "analysis_view": "ordered_flatten",
+        "instance_ids": ids_by_side,
+    }
+    if target_kind == "classification":
+        if class_names is None:
+            class_names = protocol.get("classes")
+        class_names = [str(c) for c in class_names]
+        y = {}
+        for side in sides:
+            yy = []
+            for iid in ids_by_side[side]:
+                if iid not in labels_by_id:
+                    return {
+                        "branch": branch_name, "status": "missing_labels",
+                        "reason": f"missing label for {iid}",
+                        "evaluated": False, "instance_ids": ids_by_side,
+                        "metrics": {}, "loss_R_Q": None, "U_Q": None,
+                        "labels_used_for_encoder_fit": False, **joint_meta}
+                yy.append(int(labels_by_id[iid]))
+            y[side] = np.asarray(yy, dtype=np.int64)
+        lin = _fit_readout_classification(
+            Z["train"], y["train"], Z["val"], y["val"], Z["test"],
+            y["test"], class_names, config=ro_cfg, device=device, seed=seed,
+            arch="linear")
+        mlp = None
+        if ro_cfg.get("nonlinear_readout", True):
+            mlp = _fit_readout_classification(
+                Z["train"], y["train"], Z["val"], y["val"], Z["test"],
+                y["test"], class_names, config=ro_cfg, device=device,
+                seed=seed, arch="mlp")
+        probs = lin["probs_test"]
+        ytr = y["train"]
+        counts = np.bincount(ytr, minlength=len(class_names)).astype(float)
+        prior = counts / max(counts.sum(), 1.0)
+        prior_pred = int(np.argmax(prior))
+        met_test = classification_metrics_full(
+            y["test"], probs, class_names, prior=prior,
+            prior_pred=prior_pred)
+        met_val = {
+            "ce": lin["metrics"]["val"].get("ce"),
+            "accuracy": lin["metrics"]["val"].get("accuracy"),
+            "macro_f1_present_classes": lin["metrics"]["val"].get(
+                "macro_f1_present_classes"),
+            "class_coverage_fraction": lin["metrics"]["val"].get(
+                "class_coverage_fraction")}
+        met_train = {
+            "ce": lin["metrics"]["train"].get("ce"),
+            "accuracy": lin["metrics"]["train"].get("accuracy"),
+            "macro_f1_present_classes": lin["metrics"]["train"].get(
+                "macro_f1_present_classes"),
+            "class_coverage_fraction": lin["metrics"]["train"].get(
+                "class_coverage_fraction")}
+        baseline_loss = met_test.get("no_input_prior_ce")
+        branch_loss = met_test.get("ce")
+        U_Q = (None if baseline_loss is None or branch_loss is None
+               else float(baseline_loss - branch_loss))
+        out = {
+            "branch": branch_name,
+            "status": "evaluated",
+            "reason": None,
+            "evaluated": True,
+            "protocol": protocol.get("protocol"),
+            "target": protocol.get("target"),
+            "target_kind": target_kind,
+            "instance_ids": ids_by_side,
+            "n_train": len(ids_by_side["train"]),
+            "n_val": len(ids_by_side["val"]),
+            "n_test": len(ids_by_side["test"]),
+            "class_names": class_names,
+            "labels": {s: y[s].tolist() for s in sides},
+            "readout": {
+                "primary_arch": "linear",
+                "linear": {
+                    "metrics": lin["metrics"],
+                    "metrics_test_normalized": met_test,
+                    "prior": lin["prior"],
+                    "summary": lin["summary"],
+                },
+                "mlp": ({"metrics": mlp["metrics"],
+                         "summary": mlp["summary"]} if mlp else None),
+            },
+            "metrics": {
+                "test": met_test, "val": met_val, "train": met_train,
+                "linear_test": met_test,
+                "mlp_test_ce": (mlp["metrics_test"].get("ce")
+                                if mlp else None),
+                "mlp_test_accuracy": (mlp["metrics_test"].get("accuracy")
+                                      if mlp else None),
+            },
+            "loss_R_Q": branch_loss,
+            "no_input_baseline_loss": baseline_loss,
+            "U_Q": U_Q,
+            "coverage": {
+                "n_train": len(ids_by_side["train"]),
+                "n_val": len(ids_by_side["val"]),
+                "n_test": len(ids_by_side["test"]),
+                "n_classes_present_test": met_test.get(
+                    "n_classes_present"),
+                "class_coverage_fraction": met_test.get(
+                    "class_coverage_fraction"),
+                "protocol_status": protocol.get("status"),
+            },
+            "exclusion_reasons": {},
+            "labels_used_for_encoder_fit": False,
+            "labels_used_for_encoder_selection": False,
+            "test_labels_used_for_fit_or_selection": False,
+            "config_hash": _sha256_json({
+                "encoder_config_hash_theta": theta_res.get("config_hash"),
+                "encoder_config_hash_R": r_res.get("config_hash"),
+                "readout_config": ro_cfg}),
+            "train_indices_hash": ids_hashes["train"],
+            "val_indices_hash": ids_hashes["val"],
+            "test_indices_hash": ids_hashes["test"],
+            **joint_meta,
+        }
+        if return_objects:
+            out["_artifacts"] = {
+                "embeddings": {s: Z[s] for s in sides},
+                "embeddings_meta": {
+                    "representation_version": require_version,
+                    "analysis_view": "ordered_flatten",
+                    "latent_shape": None,
+                    "feature_width": joint_dim,
+                    "feature_dim_flat": joint_dim,
+                    "joint_reference": "concat(Z_theta,Z_R)",
+                },
+                "predictions": {
+                    s: {
+                        "instance_ids": list(ids_by_side[s]),
+                        "y_true": y[s].tolist(),
+                        "linear_probs": lin["probs_" + s],
+                        "linear_pred": lin["pred_" + s],
+                        "mlp_probs": (mlp["probs_" + s]
+                                      if mlp is not None else None),
+                        "mlp_pred": (mlp["pred_" + s]
+                                     if mlp is not None else None),
+                    } for s in sides},
+                "readout_linear": {
+                    "state_dict": lin["model_state_dict"],
+                    "config": lin["model_config"],
+                    "summary": lin["summary"],
+                },
+                "readout_mlp": ({
+                    "state_dict": mlp["model_state_dict"],
+                    "config": mlp["model_config"],
+                    "summary": mlp["summary"],
+                } if mlp is not None else None),
+                "encoder": {
+                    "state_dict": None,
+                    "template_info": {"template": "ConcatFeaturesReference",
+                                      "input_shape": [joint_dim]},
+                    "config": {"representation_version": require_version,
+                               "analysis_view": "ordered_flatten"},
+                    "latent_dim": joint_dim,
+                    "n_parameters": int(
+                        (lin["summary"] or {}).get("n_parameters") or 0),
+                    "input_mean": 0.0, "input_std": 1.0,
+                    "is_binary": False, "identity_retain": True,
+                    "best_epoch": None, "best_val_loss": None,
+                    "selection": "joint_concat_uses_frozen_branch_encoders",
+                    "labels_used_for_encoder_fit": False,
+                    "representation_version": require_version,
+                    "encoder_template": "ConcatFeaturesReference",
+                    "input_shape": [joint_dim],
+                    "latent_shape": [joint_dim],
+                    "feature_width": joint_dim,
+                    "time_axis": False,
+                    "analysis_view": "ordered_flatten",
+                    "target_shape": [joint_dim],
+                    "model_visible_inputs": {
+                        "input_tensor": "concat(Z_theta_ordered_flatten,"
+                                        "Z_R_ordered_flatten)",
+                        "labels_visible": False,
+                        "joint_encoder_trained": False,
+                    },
+                    "numerical_preprocess_reference": {
+                        "mode": "none_concat_of_frozen_branch_features"},
+                    "config_hash": _sha256_json(ro_cfg),
+                    "optimizer": None, "learning_rate": None,
+                    "weight_decay": None, "batch_size": None,
+                    "max_epochs": 0,
+                    "actual_epochs": 0, "actual_updates": 0,
+                    "best_epoch": None,
+                    "selection_metric": "frozen_concat_no_joint_encoder",
+                    "fidelity_status": "not_applicable_frozen_concat",
+                    "fidelity_reason": (
+                        "joint readout reference concatenates frozen theta/R "
+                        "features; fidelity is recorded on theta/R branches"),
+                    "encoder_summary": {},
+                },
+                "aux": None,
+            }
+        return out
+    elif target_kind == "regression":
+        y = {}
+        for side in sides:
+            yy = []
+            for iid in ids_by_side[side]:
+                if iid not in labels_by_id:
+                    return {
+                        "branch": branch_name, "status": "missing_labels",
+                        "reason": f"missing target for {iid}",
+                        "evaluated": False, "instance_ids": ids_by_side,
+                        "metrics": {}, "loss_R_Q": None, "U_Q": None,
+                        "labels_used_for_encoder_fit": False, **joint_meta}
+                yy.append(float(labels_by_id[iid]))
+            y[side] = np.asarray(yy, dtype=np.float64)
+        lin = _fit_readout_regression(
+            Z["train"], y["train"], Z["val"], y["val"], Z["test"],
+            y["test"], config=ro_cfg, device=device, seed=seed, arch="linear")
+        mlp = None
+        if ro_cfg.get("nonlinear_readout", True):
+            mlp = _fit_readout_regression(
+                Z["train"], y["train"], Z["val"], y["val"], Z["test"],
+                y["test"], config=ro_cfg, device=device, seed=seed,
+                arch="mlp")
+        base = lin["no_input_benchmark"]["test_metrics"]
+        branch_mse = lin["metrics"]["outer_test"]["mse"]
+        baseline_mse = base.get("mse")
+        U_Q = (None if baseline_mse is None or branch_mse is None
+               else float(baseline_mse - branch_mse))
+        def _public(d):
+            if d is None:
+                return None
+            return {k: dict(v) if isinstance(v, dict) else v
+                    for k, v in d.items()
+                    if k not in ("model_state_dict", "model_config")}
+        out = {
+            "branch": branch_name, "status": "evaluated",
+            "reason": None, "evaluated": True,
+            "protocol": protocol.get("protocol"),
+            "target": protocol.get("target"),
+            "target_kind": target_kind,
+            "instance_ids": ids_by_side,
+            "n_train": len(ids_by_side["train"]),
+            "n_val": len(ids_by_side["val"]),
+            "n_test": len(ids_by_side["test"]),
+            "readout": {"primary_arch": "linear",
+                        "linear": _public(lin), "mlp": _public(mlp)},
+            "metrics": {
+                "test": lin["metrics"]["outer_test"],
+                "val": lin["metrics"]["val"],
+                "train": lin["metrics"]["train"],
+                "mlp_test": (mlp["metrics"]["outer_test"] if mlp else None),
+                "no_input_baseline_test": base,
+            },
+            "loss_R_Q": branch_mse,
+            "no_input_baseline_loss": baseline_mse,
+            "U_Q": U_Q,
+            "coverage": {"n_train": len(ids_by_side["train"]),
+                         "n_val": len(ids_by_side["val"]),
+                         "n_test": len(ids_by_side["test"]),
+                         "protocol_status": protocol.get("status")},
+            "exclusion_reasons": {},
+            "labels_used_for_encoder_fit": False,
+            "test_labels_used_for_fit_or_selection": False,
+            "config_hash": _sha256_json({
+                "encoder_config_hash_theta": theta_res.get("config_hash"),
+                "encoder_config_hash_R": r_res.get("config_hash"),
+                "readout_config": ro_cfg}),
+            "train_indices_hash": ids_hashes["train"],
+            "val_indices_hash": ids_hashes["val"],
+            "test_indices_hash": ids_hashes["test"],
+            **joint_meta,
+        }
+        if return_objects:
+            out["_artifacts"] = {
+                "embeddings": {s: Z[s] for s in sides},
+                "embeddings_meta": {
+                    "representation_version": require_version,
+                    "analysis_view": "ordered_flatten",
+                    "feature_width": joint_dim,
+                    "feature_dim_flat": joint_dim,
+                    "joint_reference": "concat(Z_theta,Z_R)",
+                },
+                "predictions": {
+                    s: {"instance_ids": list(ids_by_side[s]),
+                        "linear_pred": np.asarray(
+                            lin[s + "_pred"]).tolist(),
+                        "mlp_pred": (np.asarray(mlp[s + "_pred"]).tolist()
+                                     if mlp is not None else None)}
+                    for s in sides},
+            }
+        return out
+    raise ValueError(f"unsupported target_kind {target_kind!r}")
 
 
 def native_recovery_summary_from_pairing(pairing_result):

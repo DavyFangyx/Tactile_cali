@@ -72,6 +72,34 @@ FORMAL_ENCODER_CONFIG = ENC.merge_encoder_config({
     "selection_metric": "source_common_val_reconstruction_loss",
     "labels_used_for_encoder_fit": False,
 })
+FORMAL_ENCODER_CONFIG_PER_TIMESTEP_128_V1 = \
+    ENC.per_timestep_128_v1_config({
+        "selection_metric": "source_val_reconstruction_loss",
+        "labels_used_for_encoder_fit": False,
+    })
+FORMAL_ENCODER_CONFIGS = {
+    ENC.REPRESENTATION_VERSION_LEGACY: FORMAL_ENCODER_CONFIG,
+    ENC.REPRESENTATION_VERSION_PER_TIMESTEP_128_V1:
+        FORMAL_ENCODER_CONFIG_PER_TIMESTEP_128_V1,
+}
+
+
+def encoder_config_for_version(version: str | None = None) -> dict:
+    ver = str(version or ENC.REPRESENTATION_VERSION_LEGACY)
+    if ver not in FORMAL_ENCODER_CONFIGS:
+        raise ValueError(
+            f"unknown representation_version {ver!r}; known: "
+            f"{sorted(FORMAL_ENCODER_CONFIGS)}")
+    return dict(FORMAL_ENCODER_CONFIGS[ver])
+
+
+def default_output_subdir(version: str | None = None) -> str:
+    ver = str(version or ENC.REPRESENTATION_VERSION_LEGACY)
+    if ver == ENC.REPRESENTATION_VERSION_PER_TIMESTEP_128_V1:
+        return "per_timestep_128_v1"
+    return ""
+
+
 FORMAL_READOUT_CONFIG = EV._fit_readout_classification.__globals__ if False else {
     "type": "linear_probe_on_frozen_component_embedding_equal_instance_ce",
     "steps": 100,
@@ -180,12 +208,13 @@ def _config_hash(cfg):
     return _sha256_json(cfg)
 
 
-def encoder_config_hash():
-    return _config_hash(FORMAL_ENCODER_CONFIG)
+def encoder_config_hash(config=None):
+    return _config_hash(FORMAL_ENCODER_CONFIG if config is None else config)
 
 
-def readout_config_hash():
-    return _config_hash(FORMAL_READOUT_CONFIG)
+def readout_config_hash(config=None):
+    return _config_hash(FORMAL_READOUT_CONFIG if config is None
+                        else config)
 
 
 # ---------------------------------------------------------------------------
@@ -2326,6 +2355,26 @@ def save_branch_checkpoint(branch_result, out_dir, provenance, *,
                          "return_objects=True")
     os.makedirs(out_dir, exist_ok=True)
     prov = _json_safe(dict(provenance or {}))
+    enc_art = art["encoder"]
+    enc_summary = dict(enc_art.get("encoder_summary") or {})
+    rep_keys = (
+        "representation_version", "encoder_template", "input_shape",
+        "latent_shape", "feature_width", "time_axis", "analysis_view",
+        "target_shape", "model_visible_inputs",
+        "numerical_preprocess_reference", "config_hash",
+        "optimizer", "learning_rate", "weight_decay", "batch_size",
+        "max_epochs", "actual_epochs", "actual_updates", "best_epoch",
+        "selection_metric", "self_reconstruction_train",
+        "self_reconstruction_val", "self_reconstruction_test",
+        "representation_variance", "effective_rank", "fidelity_status",
+        "fidelity_reason",
+    )
+    rep_fields = {}
+    for k in rep_keys:
+        v = enc_art.get(k)
+        if v is None:
+            v = enc_summary.get(k)
+        rep_fields[k] = _json_safe(v)
     prov.update({
         "checkpoint_schema": CHECKPOINT_SCHEMA,
         "stage": stage_name,
@@ -2345,6 +2394,7 @@ def save_branch_checkpoint(branch_result, out_dir, provenance, *,
         "selected_val_loss": (branch_result.get("encoder") or {}).get(
             "best_val_loss"),
     })
+    prov.update(rep_fields)
     files = {}
 
     def _save_torch(name, payload):
@@ -2356,7 +2406,6 @@ def save_branch_checkpoint(branch_result, out_dir, provenance, *,
                        "bytes": int(os.path.getsize(path))}
         return path
 
-    enc_art = art["encoder"]
     enc_payload = {
         "schema": CHECKPOINT_SCHEMA,
         "provenance": prov,
@@ -2374,6 +2423,7 @@ def save_branch_checkpoint(branch_result, out_dir, provenance, *,
         "labels_used_for_encoder_fit": False,
         "state_dict": enc_art["state_dict"],
     }
+    enc_payload.update(rep_fields)
     enc_path = _save_torch("encoder.pt", enc_payload)
     lin_art = art["readout_linear"]
     lin_path = _save_torch("readout_linear.pt", {
@@ -2383,6 +2433,8 @@ def save_branch_checkpoint(branch_result, out_dir, provenance, *,
         "config": lin_art["config"],
         "summary": lin_art["summary"],
         "labels_used_for_test": False,
+        **{k: rep_fields.get(k) for k in
+           ("representation_version", "analysis_view", "config_hash")},
     })
     mlp_path = None
     if art.get("readout_mlp"):
@@ -2394,6 +2446,8 @@ def save_branch_checkpoint(branch_result, out_dir, provenance, *,
             "config": mlp_art["config"],
             "summary": mlp_art["summary"],
             "labels_used_for_test": False,
+            **{k: rep_fields.get(k) for k in
+               ("representation_version", "analysis_view", "config_hash")},
         })
     aux_paths = {}
     aux_art = art.get("aux")
@@ -2433,17 +2487,45 @@ def save_branch_checkpoint(branch_result, out_dir, provenance, *,
         "bytes": int(os.path.getsize(pred_path))}
     emb_path = None
     emb = art.get("embeddings")
+    emb_meta = dict(art.get("embeddings_meta") or {})
     if emb:
         emb_path = os.path.join(out_dir, "embeddings.npz")
         arrays = {}
         preds_art = art.get("predictions") or {}
+        feature_dim = None
         for side in ("train", "val", "test"):
             if side in emb:
-                arrays[f"{side}_embeddings"] = np.asarray(
-                    emb[side], dtype=np.float32)
+                e = np.asarray(emb[side], dtype=np.float32)
+                if e.ndim == 2:
+                    feature_dim = int(e.shape[1])
                 ids = (preds_art.get(side) or {}).get("instance_ids") or []
                 arrays[f"{side}_instance_ids"] = np.asarray(
                     [str(x) for x in ids], dtype="U256")
+        # High-dimensional ordered_flatten sequence features are regenerated
+        # on demand from the saved encoder + adapted cache (docs 03 §2.5);
+        # only metadata + instance ids are written.
+        is_new = (str(rep_fields.get("representation_version")) ==
+                  ENC.REPRESENTATION_VERSION_PER_TIMESTEP_128_V1)
+        write_arrays = (not is_new) or (feature_dim is not None and
+                                        feature_dim <= 4096)
+        if write_arrays:
+            for side in ("train", "val", "test"):
+                if side in emb:
+                    arrays[f"{side}_embeddings"] = np.asarray(
+                        emb[side], dtype=np.float32)
+            arrays["embedding_storage_mode"] = np.asarray(
+                ["arrays"], dtype="U32")
+        else:
+            arrays["embedding_storage_mode"] = np.asarray(
+                ["metadata_only_on_demand_ordered_flatten"], dtype="U64")
+        arrays["representation_version"] = np.asarray(
+            [str(rep_fields.get("representation_version"))], dtype="U64")
+        arrays["analysis_view"] = np.asarray(
+            [str(rep_fields.get("analysis_view"))], dtype="U64")
+        arrays["latent_shape"] = np.asarray(
+            [json.dumps(rep_fields.get("latent_shape"))], dtype="U256")
+        arrays["feature_width"] = np.asarray(
+            [str(rep_fields.get("feature_width"))], dtype="U64")
         np.savez_compressed(emb_path, **arrays)
         files["embeddings.npz"] = {
             "sha256": _sha256_file(emb_path),
@@ -2486,6 +2568,12 @@ def save_branch_checkpoint(branch_result, out_dir, provenance, *,
         "input_shape": enc_art["template_info"].get("input_shape"),
         "seed": int(provenance.get("seed", FORMAL_SEED)),
         "provenance_sha256": files["provenance.json"]["sha256"],
+        "split_hash": prov.get("split_hash"),
+        "train_indices_hash": prov.get("train_indices_hash"),
+        "val_indices_hash": prov.get("val_indices_hash"),
+        "test_indices_hash": prov.get("test_indices_hash"),
+        **rep_fields,
+        "embeddings_meta": emb_meta,
     }
     idx_path = os.path.join(out_dir, "checkpoint_index.json")
     _write_json(idx_path, index)
@@ -2500,6 +2588,33 @@ def build_encoder_from_checkpoint(payload):
     tpl = ti["template"]
     shape = tuple(int(x) for x in ti["input_shape"])
     cfg = ENC.merge_encoder_config(payload.get("config") or {})
+    ver = payload.get("representation_version")
+    if ver is None:
+        ver = cfg.get("representation_version")
+    if ver == ENC.REPRESENTATION_VERSION_PER_TIMESTEP_128_V1:
+        enc_ok = ENC.validate_representation_record(
+            payload, expected_version=ver,
+            expected_analysis_view="ordered_flatten")
+        if not enc_ok["valid"]:
+            raise ValueError(
+                f"per_timestep_128_v1 checkpoint metadata invalid: "
+                f"{enc_ok['errors']}")
+        exp_shape = ENC.expected_latent_shape(
+            tpl, shape, int(cfg.get("feature_channels", 128)))
+        if payload.get("latent_shape") is not None and \
+                [int(x) for x in payload["latent_shape"]] != \
+                [int(x) for x in exp_shape]:
+            raise ValueError(
+                f"latent_shape mismatch on checkpoint load: "
+                f"{payload.get('latent_shape')} != {exp_shape}")
+        model = ENC.build_encoder_model(
+            tpl, shape, cfg,
+            representation_version=ver)
+        if model is None:
+            return None
+        model.load_state_dict(payload["state_dict"])
+        model.eval()
+        return model
     cls_map = {
         "SpatioTemporalEncoder": ENC.SpatioTemporalAutoencoder,
         "TimeCurveEncoder": ENC.TimeCurveAutoencoder,
@@ -2512,6 +2627,47 @@ def build_encoder_from_checkpoint(payload):
     model.load_state_dict(payload["state_dict"])
     model.eval()
     return model
+
+
+def encoder_from_checkpoint_payload(payload, device="cpu"):
+    """Reconstruct a FittedComponentEncoder from encoder.pt payload."""
+    cfg = ENC.merge_encoder_config(payload.get("config") or {})
+    ver = payload.get("representation_version")
+    if ver is None:
+        ver = cfg.get("representation_version")
+    if ver == ENC.REPRESENTATION_VERSION_PER_TIMESTEP_128_V1:
+        chk = ENC.validate_representation_record(
+            payload, expected_version=ver,
+            expected_analysis_view="ordered_flatten")
+        if not chk["valid"]:
+            raise ValueError(
+                f"invalid per_timestep_128_v1 checkpoint payload: "
+                f"{chk['errors']}")
+    model = build_encoder_from_checkpoint(payload)
+    ti = dict(payload["template_info"])
+    enc = ENC.FittedComponentEncoder(
+        ti, cfg, device, model=model,
+        latent_dim=int(payload.get("latent_dim") or 0),
+        n_parameters=int(payload.get("n_parameters") or 0),
+        input_mean=float(payload.get("input_mean") or 0.0),
+        input_std=float(payload.get("input_std") or 1.0),
+        best_epoch=payload.get("best_epoch"),
+        best_val_loss=payload.get("best_val_loss"),
+        lowdim_mode=cfg.get("lowdim_mode", "identity_retain"),
+        representation_version=ver,
+        latent_shape=payload.get("latent_shape"),
+        feature_width=payload.get("feature_width"),
+        analysis_view=payload.get("analysis_view"),
+        actual_epochs=payload.get("actual_epochs"),
+        actual_updates=payload.get("actual_updates"),
+        selection_metric=payload.get("selection_metric"))
+    if model is not None:
+        model = model.to(device)
+        enc.model = model
+    enc.identity_retain = bool(payload.get("identity_retain") or
+                               enc.identity_retain)
+    enc.is_binary = bool(payload.get("is_binary"))
+    return enc
 
 
 def build_readout_from_checkpoint(payload):
@@ -2560,6 +2716,7 @@ def validate_checkpoint_dir(ckpt_dir):
         if "bytes" in rec and os.path.getsize(p) != int(rec["bytes"]):
             errors.append(f"size mismatch {name}")
     loaded = {}
+    enc_payload = {}
     try:
         enc_payload = torch.load(os.path.join(ckpt_dir, "encoder.pt"),
                                  map_location="cpu", weights_only=False)
@@ -2572,6 +2729,27 @@ def validate_checkpoint_dir(ckpt_dir):
                 errors.append("learned encoder model reconstruction failed")
         elif not enc_payload.get("identity_retain"):
             errors.append("encoder state_dict None but not identity_retain")
+        rv = str(enc_payload.get("representation_version") or
+                 ENC.REPRESENTATION_VERSION_LEGACY)
+        if rv == ENC.REPRESENTATION_VERSION_PER_TIMESTEP_128_V1:
+            ti = enc_payload.get("template_info") or {}
+            exp_ls = ENC.expected_latent_shape(
+                ti.get("template"), ti.get("input_shape") or [],
+                int((enc_payload.get("config") or {}).get(
+                    "feature_channels", 128)))
+            chk = ENC.validate_representation_record(
+                enc_payload, expected_version=rv,
+                expected_latent_shape=exp_ls,
+                expected_analysis_view="ordered_flatten")
+            errors.extend(chk["errors"])
+            if idx.get("representation_version") != rv:
+                errors.append(
+                    "checkpoint index representation_version mismatch: "
+                    f"{idx.get('representation_version')!r} != {rv!r}")
+            if enc_payload.get("split_hash") is None and \
+                    (enc_payload.get("provenance") or {}).get(
+                        "split_hash") is None:
+                errors.append("missing split_hash on new-version checkpoint")
     except Exception as exc:
         errors.append(f"encoder.pt load failed: {type(exc).__name__}: {exc}")
     for fname in ("readout_linear.pt", "readout_mlp.pt"):
@@ -2593,14 +2771,31 @@ def validate_checkpoint_dir(ckpt_dir):
                 errors.append("predictions.json missing predictions field")
         except Exception as exc:
             errors.append(f"predictions.json unreadable: {exc}")
+    emb_storage_mode = None
     if not os.path.exists(os.path.join(ckpt_dir, "embeddings.npz")):
         errors.append("missing embeddings.npz")
     else:
         try:
             z = np.load(os.path.join(ckpt_dir, "embeddings.npz"),
                         allow_pickle=False)
-            if "train_embeddings" not in z.files:
+            if "embedding_storage_mode" in z.files:
+                emb_storage_mode = str(z["embedding_storage_mode"][0])
+            if "train_embeddings" not in z.files and \
+                    emb_storage_mode != "metadata_only_on_demand_ordered_flatten":
                 errors.append("embeddings.npz missing train_embeddings")
+            if emb_storage_mode == "metadata_only_on_demand_ordered_flatten":
+                for side in ("train", "val", "test"):
+                    if f"{side}_instance_ids" not in z.files:
+                        errors.append(
+                            f"embeddings.npz missing {side}_instance_ids")
+            if "representation_version" in z.files:
+                rv_z = str(z["representation_version"][0])
+                rv_p = str(enc_payload.get("representation_version") or
+                           ENC.REPRESENTATION_VERSION_LEGACY)
+                if rv_z != rv_p:
+                    errors.append(
+                        "embeddings.npz representation_version mismatch: "
+                        f"{rv_z} != {rv_p}")
             z.close()
         except Exception as exc:
             errors.append(f"embeddings.npz unreadable: {exc}")
@@ -2619,6 +2814,18 @@ def validate_checkpoint_dir(ckpt_dir):
                 errors.append("provenance missing split_hash")
             if not prov.get("task_card_sha256"):
                 errors.append("provenance missing task_card_sha256")
+            rv_p = str(prov.get("representation_version") or
+                       ENC.REPRESENTATION_VERSION_LEGACY)
+            if enc_payload and str(enc_payload.get(
+                    "representation_version") or
+                    ENC.REPRESENTATION_VERSION_LEGACY) != rv_p:
+                errors.append(
+                    "provenance representation_version mismatch vs encoder")
+            if rv_p == ENC.REPRESENTATION_VERSION_PER_TIMESTEP_128_V1:
+                for k in ("train_indices_hash", "val_indices_hash",
+                          "test_indices_hash", "config_hash"):
+                    if not prov.get(k):
+                        errors.append(f"provenance missing {k}")
         except Exception as exc:
             errors.append(f"provenance.json unreadable: {exc}")
     prov_v = {}
@@ -2644,6 +2851,19 @@ def validate_checkpoint_dir(ckpt_dir):
         "provenance_stage": prov_v.get("stage"),
         "provenance_dataset": prov_v.get("dataset"),
         "provenance_fold": prov_v.get("fold"),
+        "representation_version": prov_v.get(
+            "representation_version",
+            enc_payload.get("representation_version")),
+        "encoder_template": prov_v.get("encoder_template"),
+        "latent_shape": prov_v.get("latent_shape"),
+        "feature_width": prov_v.get("feature_width"),
+        "analysis_view": prov_v.get("analysis_view"),
+        "actual_epochs": prov_v.get("actual_epochs"),
+        "actual_updates": prov_v.get("actual_updates"),
+        "best_epoch": prov_v.get("best_epoch"),
+        "selection_metric": prov_v.get("selection_metric"),
+        "fidelity_status": prov_v.get("fidelity_status"),
+        "embeddings_storage_mode": emb_storage_mode,
     }
 
 
@@ -3130,8 +3350,21 @@ def _runner_code_fingerprint():
 def _branch_provenance(*, dataset, fold, binding, protocol_rec,
                        branch_identity, input_key, common_support_compact,
                        adapter_key_meta, evaluator_info, stage_name,
+                       encoder_config=None, readout_config=None,
                        extra=None):
     protocol = protocol_rec["protocol"]
+    enc_cfg = dict(encoder_config or FORMAL_ENCODER_CONFIG)
+    ro_cfg = dict(readout_config or FORMAL_READOUT_CONFIG)
+    rep_ver = ENC.representation_version_of(enc_cfg)
+    common_ids = ((common_support_compact or {}).get(
+        "common_instance_ids_by_side") or {})
+    split_hashes = {}
+    for side in ("train", "val", "test"):
+        ids = common_ids.get(side)
+        if ids is None:
+            ids = protocol.get("splits", {}).get(side, {}).get(
+                "instance_ids", [])
+        split_hashes[side] = _sha256_json([str(x) for x in ids])
     prov = {
         "schema": FORMAL_SCHEMA,
         "stage": stage_name,
@@ -3153,10 +3386,18 @@ def _branch_provenance(*, dataset, fold, binding, protocol_rec,
         "adapter_cache_schema": ADAPTED_CACHE_SCHEMA,
         "target_T_fixed": TARGET_T,
         "seed": FORMAL_SEED,
-        "encoder_config": FORMAL_ENCODER_CONFIG,
-        "encoder_config_hash": encoder_config_hash(),
-        "readout_config": FORMAL_READOUT_CONFIG,
-        "readout_config_hash": readout_config_hash(),
+        "representation_version": rep_ver,
+        "analysis_view": enc_cfg.get("analysis_view",
+                                     "legacy_global_latent_vector"),
+        "encoder_config": enc_cfg,
+        "encoder_config_hash": encoder_config_hash(enc_cfg),
+        "config_hash": encoder_config_hash(enc_cfg),
+        "readout_config": ro_cfg,
+        "readout_config_hash": readout_config_hash(ro_cfg),
+        "train_indices_hash": split_hashes["train"],
+        "val_indices_hash": split_hashes["val"],
+        "test_indices_hash": split_hashes["test"],
+        "feature_version_validated": True,
         "branch_identity": branch_identity,
         "input_key": input_key,
         "adapter_input_meta": _json_safe(adapter_key_meta),
@@ -3272,6 +3513,10 @@ def run_stage1_protocol(protocol_rec, cache, evaluator, *,
         "registry_validation": S1.validate_stage1_registry(),
         "fingerprint": fingerprint,
         "runner_code_fingerprint": _runner_code_fingerprint(),
+        "representation_version": ENC.representation_version_of(
+            evaluator.encoder_config),
+        "analysis_view": evaluator.encoder_config.get(
+            "analysis_view", "legacy_global_latent_vector"),
         "objects": OrderedDict(),
         "completed": False,
     }
@@ -3382,6 +3627,8 @@ def run_stage1_protocol(protocol_rec, cache, evaluator, *,
             input_key=oid, common_support_compact=compact_sup,
             adapter_key_meta=static_meta, evaluator_info=einfo,
             stage_name="stage1",
+            encoder_config=evaluator.encoder_config,
+            readout_config=evaluator.readout_config,
             extra={
                 "object_id": oid,
                 "registry_entry": _registry_entry_compact(oid),
@@ -3595,6 +3842,10 @@ def run_stage2_protocol(protocol_rec, cache, evaluator, *,
         "registry_validation": S2.validate_stage2_registry(),
         "fingerprint": fingerprint,
         "runner_code_fingerprint": _runner_code_fingerprint(),
+        "representation_version": ENC.representation_version_of(
+            evaluator.encoder_config),
+        "analysis_view": evaluator.encoder_config.get(
+            "analysis_view", "legacy_global_latent_vector"),
         "pairings": OrderedDict(),
         "completed": False,
     }
@@ -3632,6 +3883,7 @@ def run_stage2_protocol(protocol_rec, cache, evaluator, *,
     aux_tag = protocol_rec.get("aux_tag")
     target_kind = protocol_rec.get("target_kind", "classification")
     protocol_ids_all = _protocol_split_ids(protocol)
+    is_new_version = ENC.is_per_timestep_128_v1(evaluator.encoder_config)
     for pid in eval_pairing_ids:
         t_pair = time.time()
         bm = cache.branch_map[pid]
@@ -3647,6 +3899,10 @@ def run_stage2_protocol(protocol_rec, cache, evaluator, *,
         for role, ikey in support_roles.items():
             evaluability[role] = _evaluability_for_protocol(
                 cache, ikey, protocol)
+        if is_new_version:
+            # Joint main reference is concat(Z_theta, Z_R): availability is
+            # governed by theta and R branches, not by a joint input tensor.
+            evaluability["joint"] = evaluability["R"]
         support = EV.build_common_support(
             protocol, evaluability, branches=list(support_roles.keys()))
         common_ids = {side: [str(x) for x in
@@ -3750,7 +4006,12 @@ def run_stage2_protocol(protocol_rec, cache, evaluator, *,
             continue
         # evaluate all branches on the identical common support
         branches_out = OrderedDict()
+        res_by_role = {}
         for role, ikey in support_roles.items():
+            if is_new_version and role == "joint":
+                # joint main reference is built from frozen theta/R features
+                # (concat(Z_theta,Z_R)); no joint autoencoder.
+                continue
             spec = cache.branch_input_spec(ikey)
             eval_spec = {"template": spec["template"], "kind": spec["kind"]}
             static_meta = cache.key_static_meta(ikey)
@@ -3760,6 +4021,7 @@ def run_stage2_protocol(protocol_rec, cache, evaluator, *,
                 class_names=class_names,
                 aux_features_by_id=aux_features, aux_tag=aux_tag,
                 branch_name=role)
+            res_by_role[role] = res
             out = dict(res)
             out.update({
                 "pairing_id": pid,
@@ -3779,6 +4041,8 @@ def run_stage2_protocol(protocol_rec, cache, evaluator, *,
                 common_support_compact=compact_sup,
                 adapter_key_meta=static_meta, evaluator_info=einfo,
                 stage_name="stage2",
+                encoder_config=evaluator.encoder_config,
+                readout_config=evaluator.readout_config,
                 extra={
                     "pairing_id": pid,
                     "branch_role": role,
@@ -3793,6 +4057,67 @@ def run_stage2_protocol(protocol_rec, cache, evaluator, *,
             out["checkpoint"] = save_branch_checkpoint(
                 res, ckpt_dir, prov, stage_name="stage2")
             branches_out[role] = _strip_artifacts(out)
+        if is_new_version:
+            jres = EV.evaluate_joint_concat_branch(
+                protocol, res_by_role.get("theta"), res_by_role.get("R"),
+                common_ids_by_side=common_ids, target_kind=target_kind,
+                labels_by_id=labels_by_id, class_names=class_names,
+                readout_config=evaluator.readout_config,
+                device=evaluator.device, seed=evaluator.seed,
+                branch_name="joint",
+                aux_features_by_id=aux_features,
+                require_version=ENC.REPRESENTATION_VERSION_PER_TIMESTEP_128_V1,
+                return_objects=True)
+            ikey = "concat(Z_theta,Z_R)"
+            jmeta = {
+                "template": "ConcatFeaturesReference",
+                "joint_reference": "concat(Z_theta,Z_R)",
+                "joint_encoder_trained": False,
+                "source_input_keys": {
+                    "theta": support_roles.get("theta"),
+                    "R": support_roles.get("R")},
+            }
+            out = dict(jres)
+            out.update({
+                "pairing_id": pid,
+                "branch_role": "joint",
+                "input_key": ikey,
+                "adapted_key_spec": _json_safe(jmeta),
+                "protocol_common_support": compact_sup,
+                "shared_fit": {
+                    "joint_reference": "concat(Z_theta,Z_R)",
+                    "reused": False,
+                    "joint_encoder_trained": False,
+                },
+            })
+            ckpt_dir = os.path.join(
+                stage2_out_dir, dataset, f"fold_{int(fold)}", "checkpoints",
+                _safe_name(pkey), pid, _safe_name("joint"))
+            prov = _branch_provenance(
+                dataset=dataset, fold=fold, binding=binding,
+                protocol_rec=protocol_rec,
+                branch_identity=f"{pid}:joint", input_key=ikey,
+                common_support_compact=compact_sup,
+                adapter_key_meta=jmeta, evaluator_info=out["shared_fit"],
+                stage_name="stage2",
+                encoder_config=evaluator.encoder_config,
+                readout_config=evaluator.readout_config,
+                extra={
+                    "pairing_id": pid,
+                    "branch_role": "joint",
+                    "joint_reference": "concat(Z_theta,Z_R)",
+                    "joint_encoder_trained": False,
+                    "pairing_role_input_key": ikey,
+                    "pairing_factor_object_ids": bm.get(
+                        "factor_object_ids"),
+                    "pairing_mother_object_id": bm.get(
+                        "mother_object_id"),
+                    "pairing_remainder_structure": bm.get(
+                        "remainder_structure"),
+                })
+            out["checkpoint"] = save_branch_checkpoint(
+                jres, ckpt_dir, prov, stage_name="stage2")
+            branches_out["joint"] = _strip_artifacts(out)
         assembled = _assemble_pairing_result(
             pairing_id=pid, protocol_rec=protocol_rec,
             branches_out=branches_out, grouping="common_support")
@@ -4057,8 +4382,12 @@ def run_fold_formal(dataset, fold, *, device="cpu", project_root,
             os.path.join(cache_dir, "native_summary.json")) else None,
         "target_T_fixed": TARGET_T,
         "seed": FORMAL_SEED,
+        "representation_version": ENC.representation_version_of(enc_cfg),
+        "analysis_view": enc_cfg.get("analysis_view",
+                                     "legacy_global_latent_vector"),
         "encoder_config": enc_cfg,
         "encoder_config_hash": _config_hash(enc_cfg),
+        "config_hash": _config_hash(enc_cfg),
         "readout_config": ro_cfg,
         "readout_config_hash": _config_hash(ro_cfg),
         "runner_code_fingerprint": _runner_code_fingerprint(),
@@ -5109,6 +5438,67 @@ def aggregate_stage2_formal(out_root, datasets, cache_root=None,
 # ---------------------------------------------------------------------------
 # Leakage / completion / checkpoint validation
 # ---------------------------------------------------------------------------
+def validate_feature_version_bundle(feature_meta, *,
+                                    analysis_meta=None,
+                                    expected_version=None) -> dict:
+    """Reject mixing legacy 8-dim and per_timestep_128_v1 analysis artifacts.
+
+    ``feature_meta`` / ``analysis_meta`` may be checkpoint payloads, feature
+    index records or PCA/quantizer metadata.  Verification uses
+    representation_version, latent_shape and analysis_view together (equal
+    dimension numbers alone are not accepted as proof of compatibility).
+    """
+    errors = []
+    records = []
+    if isinstance(feature_meta, dict):
+        records.append(("feature", feature_meta))
+    elif isinstance(feature_meta, (list, tuple)):
+        records.extend((f"feature[{i}]", r) for i, r in enumerate(feature_meta))
+    if isinstance(analysis_meta, dict):
+        records.append(("analysis", analysis_meta))
+    elif isinstance(analysis_meta, (list, tuple)):
+        records.extend((f"analysis[{i}]", r)
+                       for i, r in enumerate(analysis_meta))
+    versions = set()
+    for name, rec in records:
+        if not isinstance(rec, dict):
+            continue
+        ver = str(rec.get("representation_version") or
+                  ENC.REPRESENTATION_VERSION_LEGACY)
+        versions.add(ver)
+        chk = ENC.validate_representation_record(rec)
+        if not chk["valid"]:
+            errors.extend(f"{name}: {e}" for e in chk["errors"])
+        if expected_version is not None and ver != str(expected_version):
+            errors.append(
+                f"{name}: representation_version {ver!r} != expected "
+                f"{expected_version!r}")
+    if len(versions) > 1:
+        errors.append(
+            f"mixed representation versions in one analysis bundle: "
+            f"{sorted(versions)}")
+    # explicit legacy-vs-new shape guard: a legacy global 8-dim latent must
+    # never be interpreted as new sequence features
+    if ENC.REPRESENTATION_VERSION_PER_TIMESTEP_128_V1 in versions:
+        for name, rec in records:
+            if not isinstance(rec, dict):
+                continue
+            ver = str(rec.get("representation_version") or
+                      ENC.REPRESENTATION_VERSION_LEGACY)
+            if ver != ENC.REPRESENTATION_VERSION_PER_TIMESTEP_128_V1:
+                errors.append(
+                    f"{name}: legacy record mixed with per_timestep_128_v1")
+            ls = rec.get("latent_shape")
+            if ls is None or rec.get("analysis_view") != "ordered_flatten":
+                errors.append(
+                    f"{name}: missing latent_shape or ordered_flatten view")
+    return {
+        "valid": len(errors) == 0,
+        "errors": errors,
+        "versions": sorted(versions),
+    }
+
+
 def _validate_protocol_result_leakage(stage1_root, stage2_root, datasets,
                                       workers=1):
     errors = []
@@ -5300,6 +5690,7 @@ def validate_formal_outputs(stage1_root, stage2_root, *, cache_root=None,
     errors = []
     fold_summary = {}
     all_checkpoint_dirs = set()
+    root_versions = {stage1_root: set(), stage2_root: set()}
     for ds in datasets:
         fold_summary[ds] = {"expected_folds": expected_folds[ds],
                             "stage1_completed": [], "stage2_completed": [],
@@ -5313,6 +5704,10 @@ def validate_formal_outputs(stage1_root, stage2_root, *, cache_root=None,
                 if os.path.exists(rp):
                     try:
                         r = _read_json(rp)
+                        rv = r.get("representation_version")
+                        if rv is None:
+                            rv = ENC.REPRESENTATION_VERSION_LEGACY
+                        root_versions[root].add(str(rv))
                         ok = bool(r.get("completed")) and not any(
                             r.get(k) is not None for k in (
                                 "max_objects_smoke_limit",
@@ -5414,6 +5809,16 @@ def validate_formal_outputs(stage1_root, stage2_root, *, cache_root=None,
     if missing_ckpt_dirs:
         errors.append(f"{len(missing_ckpt_dirs)} checkpoint dirs referenced "
                       f"by results are missing on disk")
+    versions_seen = sorted(set().union(*root_versions.values()))
+    if len(versions_seen) > 1:
+        errors.append(
+            f"mixed representation versions across result roots: "
+            f"{versions_seen}")
+    for root_i, vs in root_versions.items():
+        if len(vs) > 1:
+            errors.append(
+                f"mixed representation versions in one root {root_i}: "
+                f"{sorted(vs)}")
     if checkpoint_errors:
         errors.append(f"{len(checkpoint_errors)} checkpoint validation "
                       f"errors")
@@ -5440,6 +5845,7 @@ def validate_formal_outputs(stage1_root, stage2_root, *, cache_root=None,
         "checkpoint_errors_sample": checkpoint_errors[:20],
         "checkpoint_templates": dict(Counter(
             r.get("template") for r in checkpoint_results)),
+        "representation_versions_seen": versions_seen,
         "checkpoint_selected_epochs_present": bool(
             checkpoint_results and all(
                 r.get("selected_epoch") is not None

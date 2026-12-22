@@ -2,13 +2,15 @@
 """Present existing Stage 1/2 results. No fitting, metrics, or interpretation.
 
 Only reads the existing result tables and saved PCA coordinates. Exports
-an immutable-input table snapshot, redrawn figures, and a local HTML gallery.
+an immutable-input table snapshot, redrawn figures, and static PNG/CSV navigation.
 """
 from __future__ import annotations
 
 import ast
+import argparse
+import csv
+import gzip
 import hashlib
-import html
 import json
 import os
 import shutil
@@ -23,7 +25,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from matplotlib import font_manager, colors
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / 'results_display/stage1_stage2_analysis'
 OUT = ROOT / 'results_display/阶段一二_结果整理'
 DATASETS = ['TactileSelfAction', 'TactileUnderPressureAction', 'TactileMovePortAction']
@@ -83,12 +85,12 @@ def keep_figure(path):
     """Compact presentation policy; underlying result tables are retained."""
     stem = Path(path).stem
     return not (stem.endswith(('_聚类构成_k3', '_聚类构成_k10', '_F',
-                               '_配对增量', '_原生恢复')))
+                               '_聚类构成_k5', '_C', '_标签锚点', '_配对增量', '_原生恢复')))
 
 
 def compact_existing_figures():
     # Only presentation PNGs in the four named result folders are removed.
-    for folder in ['01_探针','02_PCA与聚类','03_关系与CKA','04_恢复']:
+    for folder in ['01_探针','02_PCA辅助','03_关系与CKA','04_恢复']:
         for p in (OUT/folder).glob('*.png'):
             if not keep_figure(p):
                 p.unlink()
@@ -166,7 +168,9 @@ def save(fig, section, slug, title, dataset='', protocol='', note='', tables=())
     if not keep_figure(slug):
         plt.close(fig)
         return
-    dest = OUT / section / slug
+    stage = figure_stage({'section':section,'png':slug})
+    folder = '补充' if section in ['02_PCA辅助','04_恢复'] else '主图'
+    dest = OUT / STAGE_FOLDERS[stage] / folder / slug
     dest.parent.mkdir(parents=True, exist_ok=True)
     fig.canvas.draw()
     renderer = fig.canvas.get_renderer()
@@ -203,11 +207,13 @@ def figure_sources(c):
     if proto in PROTOCOLS:
         _,folder,suffix=PROTOCOLS[proto]
         source=lambda stem: str(Path('数据表/原表')/folder/f'表_{stem}_{suffix}.csv')
+    if section=='05_派生量四类关系':
+        return ['数据表/关系计算/表_四类关系与证据对照.csv']
     if section=='01_探针':
         if proto=='identity_action':
             return ['数据表/原表/身份口径/身份_分动作/表_阶段1对象探针_身份_分动作.csv']
         return [source('阶段2配对效应' if '配对增量' in slug else '阶段2分支探针' if '阶段二' in slug else '阶段1对象探针')]
-    if section=='02_PCA与聚类':
+    if section=='02_PCA辅助':
         b=Path('数据表/原表/任务口径_分数据集')/ds
         if 'PCA' in slug:
             return [str(b/'表_PCA坐标_载荷场编码_第0折.csv'),source('PCA聚类摘要')]
@@ -415,51 +421,34 @@ def stage2_probes(specs):
             save(fig,'01_探针',f'{DS_NAMES[ds]}_{proto}_配对增量',f'{DS_NAMES[ds]} · 配对增量',ds,proto)
 
 
-def pca_and_clusters():
+def pca_attribute_overlays():
+    # Display only real action/subject labels on the existing fixed coordinates.
+    # Quantization used by F is kept in its source tables, never shown as PCA evidence.
     summ=table_for('task_loso','PCA聚类摘要')
     for ds in DATASETS:
         base=Path('任务口径_分数据集')/ds
         d=read_table(base/'表_PCA坐标_载荷场编码_第0折.csv')
-        s=summ[(summ.dataset==ds)&(summ.fold==0)].iloc[0]
-        action_order=list(d[['action_label','action_name']].drop_duplicates().sort_values('action_label').action_name)
-        subject_order=sorted(d.subject.unique(),key=lambda x:int(''.join(c for c in x if c.isdigit())))
-        fig,axes=plt.subplots(1,3,figsize=(18,7.0))
-        fig.subplots_adjust(left=.065,right=.98,top=.81,bottom=.30,wspace=.23)
-        chart_header(fig,'02 / PCA 与聚类',f'{DS_NAMES[ds]} · 完整场共同坐标',f'第 0 折  |  沿用已保存 PCA 坐标与 k=5 簇标签  |  PCA95 维数 {int(s.d95)}  |  不重新拟合')
-        for ax,col,cats,title in zip(axes,['action_name','subject','cluster_k5'],[action_order,subject_order,sorted(d.cluster_k5.unique())],['动作 Y','身份 S','聚类 k=5']):
+        meta=summ[(summ.dataset==ds)&(summ.fold==0)].iloc[0]
+        actions=list(d[['action_label','action_name']].drop_duplicates().sort_values('action_label').action_name)
+        subjects=sorted(d.subject.unique(),key=lambda x:int(''.join(c for c in x if c.isdigit())))
+        fig,axes=plt.subplots(1,2,figsize=(13.8,7.7))
+        fig.subplots_adjust(left=.075,right=.98,top=.80,bottom=.30,wspace=.24)
+        chart_header(fig,'补充 / PCA 标签着色',f'{DS_NAMES[ds]} · 完整场编码的标签分布','第 0 折  |  既有 PCA 点位  |  仅按真实标签着色，不聚类  |  辅助展示，不承担关系判定')
+        for ax,col,cats,title in zip(axes,['action_name','subject'],[actions,subjects],['按动作 Y 着色','按身份 S 着色']):
             n=len(cats)
-            palette=PALETTE if col!='subject' else [plt.cm.tab20(i) if i<20 else plt.cm.tab20b(i-20) for i in range(n)]
+            palette=PALETTE if col=='action_name' else [plt.cm.tab20(i) if i<20 else plt.cm.tab20b(i-20) for i in range(n)]
             for i,cat in enumerate(cats):
-                sub=d[d[col]==cat]
                 for split,marker in [('train','o'),('val','s'),('test','^')]:
-                    q=sub[sub['split']==split]
-                    ax.scatter(q.pc1,q.pc2,s=25 if split!='test' else 42,marker=marker,
-                               color=palette[i%len(palette)],alpha=.78,
-                               edgecolors='white',linewidths=.35,label=None)
-                ax.scatter([],[],s=30,color=palette[i%len(palette)],label=f'C{int(cat)}' if col=='cluster_k5' else str(cat))
+                    q=d[(d[col]==cat)&(d['split']==split)]
+                    ax.scatter(q.pc1,q.pc2,s=26 if split!='test' else 43,marker=marker,color=palette[i%len(palette)],alpha=.8,edgecolors='white',linewidths=.35)
+                ax.scatter([],[],s=30,color=palette[i%len(palette)],label=str(cat))
             ax.set_title(title,loc='left',pad=15,weight='bold')
-            ax.set_xlabel(f'PC1 · {s.pc1_var_ratio:.1%}')
-            ax.set_ylabel(f'PC2 · {s.pc2_var_ratio:.1%}')
-            ax.grid(color='#edf0f3',lw=.7,zorder=0)
-            ax.legend(loc='upper left',bbox_to_anchor=(0,-.19),frameon=False,ncol=3 if n>10 else 2,fontsize=7.5,columnspacing=1.0,handletextpad=.25)
-        fig.text(.045,.04,'圆点：训练  /  方块：验证  /  三角：测试。三面板点位相同；簇编号仅在该折内有效。',fontsize=9,color='#627384')
-        save(fig,'02_PCA与聚类',f'{DS_NAMES[ds]}_PCA第0折',f'{DS_NAMES[ds]} · 共同 PCA 与属性着色',ds,'task_loso','固定第0折展示；未按显示效果选择折。')
-        for k in [CLUSTER_K]:
-            g=read_table(base/f'表_聚类构成_动作_第0折_k{k}.csv')
-            labels=[f'C{i}' for i in range(k)]
-            # These existing composition tables store only occupied cells.
-            # A missing occupied combination has count zero, not missing observation.
-            mats=[g.pivot(index='cluster',columns='action_name',values=c).reindex(index=range(k),columns=action_order).fillna(0) for c in ['count','row_share','col_share']]
-            fig,axes=plt.subplots(1,3,figsize=(17.3,7.3))
-            fig.subplots_adjust(left=.07,right=.95,top=.80,bottom=.30,wspace=.28)
-            chart_header(fig,'02 / PCA 与聚类',f'{DS_NAMES[ds]} · 簇与动作对应',f'第 0 折  |  k={k}（'+('主设置' if k==5 else '已运行的敏感性设置')+'） |  使用原表计数与比例')
-            for ax,m,title,fmt,bounds in zip(axes,mats,['实例数','簇内动作比例 P(Y|C)','动作落簇比例 P(C|Y)'],['.0f','.2f','.2f'],[(0,max(1,mats[0].to_numpy().max())),(0,1),(0,1)]):
-                im=diverging_matrix(ax,m,labels,action_order,bounds,True,fmt,
-                    colors.LinearSegmentedColormap.from_list('seq',['#f7fafb','#2e6a82']))
-                ax.set_title(title,fontsize=11,loc='left',pad=14)
-                plt.setp(ax.get_xticklabels(),rotation=50,ha='right',fontsize=8)
-            fig.text(.045,.055,'统计范围为该协议全部实例；PCA 与聚类仅在源训练拟合。未出现的簇×动作组合计为 0。',fontsize=9,color='#627384')
-            save(fig,'02_PCA与聚类',f'{DS_NAMES[ds]}_聚类构成_k{k}',f'{DS_NAMES[ds]} · k={k} 聚类构成',ds,'task_loso')
+            ax.set_xlabel(f'PC1 · {meta.pc1_var_ratio:.1%}')
+            ax.set_ylabel(f'PC2 · {meta.pc2_var_ratio:.1%}')
+            ax.grid(color='#edf0f3',lw=.7)
+            ax.legend(loc='upper left',bbox_to_anchor=(0,-.18),frameon=False,ncol=4 if n>10 else 3,fontsize=7.5,columnspacing=1,handletextpad=.25)
+        fig.text(.045,.035,'两面板点位相同。圆点／方块／三角：训练／验证／测试。分离图仅用于辅助佐证，不能证明独立或信息消失。',fontsize=9,color='#627384')
+        save(fig,'02_PCA辅助',f'{DS_NAMES[ds]}_PCA第0折',f'{DS_NAMES[ds]} · PCA 真实标签着色（辅助）',ds,'task_loso','仅动作／身份着色；无聚类面板；固定第0折，不择优选折。')
 
 
 def relation_figures():
@@ -467,31 +456,10 @@ def relation_figures():
     labels=[f'{CODES[o]} {NAMES[o]}' for o in ORDER]+['Y 动作标签','S 身份标签']
     short=[CODES[o] for o in ORDER]+['Y','S']
     seq=colors.LinearSegmentedColormap.from_list('seq_cka',['#f7fafb','#2e6a82'])
-    allc=[table_for(p,'节点关系FC') for p in PROTOCOLS]
-    cmin=min(-.02,min(d.C_mean.min() for d in allc))
     for proto,(pname,_,_) in PROTOCOLS.items():
-        d=table_for(proto,'节点关系FC')
         ck=table_for(proto,'阶段1对象CKA')
         ck2=table_for(proto,'阶段2分支CKA')
         for ds in DATASETS:
-            g=d[d.dataset==ds]
-            for metric,col,bounds in [('C','C_mean',(cmin,1))]:
-                m=g.pivot(index='source_node',columns='target_node',values=col).reindex(index=nodes,columns=nodes)
-                fig,ax=plt.subplots(figsize=(16,16.8));fig.subplots_adjust(left=.23,right=.88,top=.87,bottom=.10)
-                chart_header(fig,'03 / 对象关系',f'{DS_NAMES[ds]} · 有向关系 {metric}',f'{pname}  |  {FOLDS[ds]} 折已有均值  |  行是来源，列是目标  |  固定对象顺序')
-                im=diverging_matrix(ax,m,labels,short,bounds,cmap=None if metric=='C' else seq)
-                ax.set_xlabel('目标对象编号；名称见左侧同编号行')
-                ax.set_ylabel('来源对象',labelpad=10)
-                ax.tick_params(axis='x',labelsize=7)
-                ax.tick_params(axis='y',labelsize=8)
-                group_marks(ax,len(nodes))
-                start=0
-                for _,oo in GROUPS:
-                    start+=len(oo);ax.axvline(start-.5,color='#c8d1d8',lw=.65)
-                cax=fig.add_axes([.91,.20,.012,.55]);fig.colorbar(im,cax=cax,label=metric+'（无量纲）')
-                fig.text(.045,.045,'F = I / H(目标)；C = F − 固定边际机会期望。灰格保留对角空项、缺编码或不可估计。',fontsize=9,color='#627384')
-                fig.text(.045,.027,'关系计分范围为协议 train + val + test；离散化只在 train 拟合。各折独立编码、独立分区，不拼接坐标。',fontsize=9,color='#627384')
-                save(fig,'03_关系与CKA',f'{DS_NAMES[ds]}_{proto}_{metric}',f'{DS_NAMES[ds]} · 有向关系 {metric}',ds,proto)
             g=ck[ck.dataset==ds]
             mat=pd.DataFrame(np.nan,index=ORDER,columns=ORDER)
             for row in g.itertuples():
@@ -499,27 +467,12 @@ def relation_figures():
                     mat.loc[row.node_a,row.node_b]=row.cka_mean
                     mat.loc[row.node_b,row.node_a]=row.cka_mean
             fig,ax=plt.subplots(figsize=(15.6,16.2));fig.subplots_adjust(left=.23,right=.88,top=.87,bottom=.10)
-            chart_header(fig,'03 / 对象关系',f'{DS_NAMES[ds]} · 阶段一编码 CKA',f'{pname}  |  {FOLDS[ds]} 折已有均值  |  与 F/C 相同对象顺序')
+            chart_header(fig,'03 / 对象关系',f'{DS_NAMES[ds]} · 阶段一编码 CKA',f'{pname}  |  {FOLDS[ds]} 折已有均值  |  固定对象顺序；与 F 关系图配合阅读')
             im=diverging_matrix(ax,mat,labels[:-2],short[:-2],(0,1),cmap=seq)
             ax.tick_params(axis='x',labelsize=7);ax.tick_params(axis='y',labelsize=8)
             group_marks(ax,len(ORDER));cax=fig.add_axes([.91,.20,.012,.55]);fig.colorbar(im,cax=cax,label='线性 CKA')
             fig.text(.045,.04,'同一折、共同实例上的中心化线性 CKA；灰色对角未填造自关系数值。原表中的折数与缺项保留。',fontsize=9,color='#627384')
             save(fig,'03_关系与CKA',f'{DS_NAMES[ds]}_{proto}_阶段一CKA',f'{DS_NAMES[ds]} · 阶段一 CKA',ds,proto)
-            # Task and identity anchor columns are kept side by side in the SAME protocol.
-            arr=[]
-            for oid in ORDER:
-                vals=[]
-                for a,b in [(oid,'target:action_Y'),('target:action_Y',oid),(oid,'target:subject_S'),('target:subject_S',oid)]:
-                    h=d[(d.dataset==ds)&(d.source_node==a)&(d.target_node==b)]
-                    vals.append(h.C_mean.iloc[0] if len(h) else np.nan)
-                arr.append(vals)
-            fig,ax=plt.subplots(figsize=(10.2,16.6));fig.subplots_adjust(left=.37,right=.85,top=.87,bottom=.09)
-            chart_header(fig,'03 / 标签锚点',f'{DS_NAMES[ds]} · 双向标签关系',f'{pname}  |  与动作 Y、身份 S 的有向 C 分别展示')
-            im=diverging_matrix(ax,arr,labels[:-2],['对象→Y','Y→对象','对象→S','S→对象'],(cmin,1),True)
-            group_marks(ax,len(ORDER));ax.axvline(1.5,color='#b4c0c9',lw=1)
-            cax=fig.add_axes([.89,.22,.015,.50]);fig.colorbar(im,cax=cax,label='校正关系 C')
-            fig.text(.045,.035,'同一协议内的描述性关系；不以此替代各自独立评价划分下的动作／身份探针。',fontsize=9,color='#627384')
-            save(fig,'03_关系与CKA',f'{DS_NAMES[ds]}_{proto}_标签锚点',f'{DS_NAMES[ds]} · 双向标签锚点',ds,proto)
             pairs=[('X','theta'),('X','R'),('X','joint'),('theta','R'),('theta','joint'),('R','joint')]
             arr=[]
             for pid in PAIR_IDS:
@@ -596,51 +549,96 @@ def recovery_figures():
             save(fig,'04_恢复',f'{DS_NAMES[ds]}_{proto}_编码恢复',f'{DS_NAMES[ds]} · 编码恢复与因子读回',ds,proto)
 
 
+STAGE_FOLDERS={'stage1':'01_阶段一','stage2':'02_阶段二'}
+
+
+def figure_stage(c):
+    if c.get('stage') in STAGE_FOLDERS:return c['stage']
+    slug=Path(c['png']).stem
+    return 'stage2' if c['section']=='04_恢复' or '阶段二' in slug else 'stage1'
+
+
+def split_existing_csv(source,target,field=None,value=None):
+    """Only split existing rows; retain numerical strings unchanged."""
+    source=Path(source);target=Path(target);target.parent.mkdir(parents=True,exist_ok=True)
+    opener=gzip.open if source.suffix=='.gz' else open
+    outopener=gzip.open if target.suffix=='.gz' else open
+    with opener(source,'rt',encoding='utf-8-sig',newline='') as src,outopener(target,'wt',encoding='utf-8-sig',newline='') as dst:
+        reader=csv.DictReader(src)
+        fields=reader.fieldnames
+        if value=='stage1' and target.name=='表_对象关系与证据.csv':
+            cross_stage={'recovery_pairings','recovery_record_count','recovery_note',
+                         'encoded_recovery_directions_json','native_joint_recovery_json','native_joint_recovery_target'}
+            fields=[k for k in fields if k not in cross_stage]
+        writer=csv.DictWriter(dst,fieldnames=fields,extrasaction='ignore')
+        writer.writeheader()
+        for row in reader:
+            if field is None or row[field]==value:writer.writerow(row)
+
+
 def write_navigation():
+    relation=OUT/'数据表/关系计算'
+    # Register the two existing F figures and existing trial figures.
+    for stage,folder in STAGE_FOLDERS.items():
+        title='阶段一' if stage=='stage1' else '阶段二'
+        filename=f'图_{title}_双向F关系空间.png'
+        candidates=[OUT/'05_派生量四类关系'/filename,relation/filename,OUT/folder/'主图'/filename]
+        path=next((p for p in candidates if p.exists()),None)
+        if path and not any(Path(c['png']).name==filename for c in CATALOG):
+            CATALOG.append({'stage':stage,'section':'05_派生量四类关系','title':title+' · 双向F关系空间','dataset':'all','protocol':'separate','note':'双向F阈值0.1/0.9','png':str(path.relative_to(OUT)),'tables':['数据表/关系计算/表_四类关系与证据对照.csv']})
+        filename=('stage1' if stage=='stage1' else 'stage2')+'_2d.png'
+        candidates=[relation/'双向恢复试算'/filename,OUT/folder/'补充'/filename]
+        path=next((p for p in candidates if p.exists()),None)
+        if path and not any(Path(c['png']).name==filename for c in CATALOG):
+            CATALOG.append({'stage':stage,'section':'补充_双向恢复试算','title':title+' · 双向恢复试算','dataset':'all','protocol':'task_loso','note':'既有试算；两阶段分别收纳','png':str(path.relative_to(OUT)),'tables':[f'{folder}/数据表/表_双向恢复试算_汇总.csv']})
     for c in CATALOG:
-        c['tables']=figure_sources(c)
-    csvpath=OUT/'图表索引.csv'
-    pd.DataFrame([{**{k:v for k,v in row.items() if k!='tables'},'source_tables':'; '.join(row['tables'])} for row in CATALOG]).to_csv(csvpath,index=False,encoding='utf-8-sig')
-    sections=['01_探针','02_PCA与聚类','03_关系与CKA','04_恢复']
-    lines=['# 阶段一、阶段二｜结果整理', '',
-           '**[打开浏览页](./index.html)** · [图件索引](./图表索引.csv)', '',
-           '保留 **53 张 PNG**，聚类统一 **k=5**。PDF／SVG 已收纳，保持原样，本阶段不展示、不再自动导出。', '',
-           '| 类别 | 保留内容 | 图数 |', '|---|---|---:|',
-           '| 探针 | 阶段一 Linear／MLP、同动作身份；阶段二四输入及因子子项 | 14 |',
-           '| PCA 与聚类 | 每数据集一张共同 PCA、一张 k=5 簇构成 | 6 |',
-           '| 关系与 CKA | 校正关系 C、双向标签锚点、对象与分支 CKA | 24 |',
-           '| 恢复 | 适配后恢复、编码恢复与因子读回 | 9 |', '',
-           '已移除 k=3/10 参数变体、单列 F 热图、配对增量图和原生恢复表格截图；对应数值保留在表中。', '',
-           '## 数据表', '',
-           '- [对象目录](./数据表/对象目录.csv) · [配对目录](./数据表/配对目录.csv)。',
-           '- [阶段一探针](./数据表/展示表/阶段1_任务与身份探针.csv) · [阶段二四输入探针](./数据表/展示表/阶段2_四输入与子因子探针.csv) · [配对增量](./数据表/展示表/阶段2_配对效应.csv)。',
-           '- [双向标签关系](./数据表/展示表/双向关系_动作与身份锚点.csv)。',
-           '- [原生恢复](./数据表/原表/表_原生恢复.csv) · [适配后恢复](./数据表/原表/表_适配后恢复.csv) · [编码恢复](./数据表/展示表/编码恢复_全部分支.csv) · [因子读回](./数据表/展示表/因子读回_R编码到theta.csv)。',
-           '- [完整原表](./数据表/原表/) · [来源校验](./manifest.json)。', '',
-           '## 口径', '',
-           '动作 Y 与身份 S 分开评价；同动作身份与多动作汇总不混合。图内使用已有均值，保留负值与缺项；灰格不作为零值。', '',
-           'PCA沿用已保存的第0折坐标。关系 C 与 CKA 的描述范围为每协议 train+val+test，拟合仅用训练集；探针与恢复按各自独立评价划分。', '',
-           'k=5沿用当前关系分析的主簇数，不按标签分离效果挑参数。原生、适配、编码层恢复分别保留；编码恢复色标低于−1时饱和，格内仍为真实数值。', '',
-           '只精简展示，不重训、不重聚类、不修改原始结果。重绘：`python scripts/present_stage12_results.py`。', '']
-    (OUT/'README.md').write_text('\n'.join(lines),encoding='utf-8')
-    cards=[]
-    for c in CATALOG:
-        proto=PROTOCOLS.get(c['protocol'],(c['protocol'],))[0]
-        downloads=''.join(f'<a href="{html.escape(p)}">原表 CSV'+(f' {i+1}' if len(c['tables'])>1 else '')+'</a>' for i,p in enumerate(c['tables']))
-        cards.append(f'''<article class="card" data-section="{c['section']}" data-dataset="{c['dataset']}" data-protocol="{c['protocol']}">
-<a class="preview" href="{c['png']}" target="_blank"><img loading="lazy" src="{c['png']}" alt="{html.escape(c['title'])}"></a>
-<div class="body"><div class="eyebrow">{c['section'].replace('_',' · ')} / {html.escape(proto)}</div>
-<h3>{html.escape(c['title'])}</h3><p>{html.escape(c['note'])}</p>
-<div class="formats"><a href="{c['png']}" target="_blank">打开 PNG ↗</a></div><div class="formats">{downloads}</div></div></article>''')
-    options=lambda items: ''.join(f'<option value="{html.escape(k)}">{html.escape(v)}</option>' for k,v in items)
-    page='''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>阶段一与阶段二 · 实验结果</title><style>
-:root{--ink:#25374a;--muted:#647487;--line:#dce3e8;--paper:#f6f8fa;--teal:#32827d}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font-family:system-ui,-apple-system,"Noto Sans CJK SC","Microsoft YaHei",sans-serif}a{color:inherit;text-decoration:none}header{background:#fff;border-bottom:1px solid var(--line);padding:52px max(28px,calc((100vw - 1320px)/2)) 34px}.kicker{font-size:12px;font-weight:700;color:var(--teal);letter-spacing:2px}h1{font-size:34px;letter-spacing:-1px;margin:14px 0}header p{line-height:1.85;color:var(--muted);max-width:850px;margin:0}.toplinks{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px}.toplinks a{font-size:13px;padding:9px 14px;background:var(--paper);border:1px solid var(--line);border-radius:5px}.scope{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);margin:28px 0 0}.scope div{background:#fff;padding:15px}.scope b{display:block;font-size:14px;margin-bottom:7px}.scope span{font-size:12px;color:var(--muted)}main{max-width:1380px;margin:auto;padding:24px 28px 60px}.toolbar{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:15px 0;background:var(--paper);border-bottom:1px solid var(--line);margin-bottom:25px}select{background:#fff;border:1px solid #cbd5de;border-radius:5px;padding:9px 30px 9px 12px;font-size:13px;color:var(--ink)}#count{margin-left:auto;color:var(--muted);font-size:13px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}.card{border:1px solid var(--line);background:#fff;border-radius:7px;overflow:hidden}.preview{display:flex;align-items:center;justify-content:center;background:#fff;height:290px;padding:15px;border-bottom:1px solid #edf0f3}.preview img{max-width:100%;max-height:100%;object-fit:contain}.body{padding:20px}.eyebrow{font-size:10px;line-height:1.8;color:var(--teal);font-weight:650}h3{font-size:17px;margin:9px 0 8px}.body p{font-size:12px;line-height:1.7;color:var(--muted);min-height:20px}.formats{display:flex;gap:17px;margin-top:16px;font-size:11px;color:#436b88;font-weight:650}.note{font-size:12px;line-height:1.9;color:var(--muted);border-top:1px solid var(--line);padding-top:20px;margin-top:35px}[hidden]{display:none!important}@media(max-width:1000px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.scope{grid-template-columns:repeat(2,1fr)}}@media(max-width:640px){.grid{grid-template-columns:1fr}header{padding:32px 20px}h1{font-size:28px}main{padding:16px}.toolbar{gap:8px}#count{margin-left:0}.scope{grid-template-columns:1fr 1fr}}
-</style><header><div class="kicker">TACTILE FIELD · STAGE 01 / 02</div><h1>派生对象与显式拆分｜实验结果</h1><p>三个数据集，43个外层折。按四类证据浏览已完成结果：对象的任务／身份读出、样本空间、对象关系，以及原生—适配—编码恢复。此页只整理呈现，不附加机制判断。</p><div class="toplinks"><a href="README.md">口径与阅读说明</a><a href="数据表/对象目录.csv">对象目录 CSV</a><a href="数据表/配对目录.csv">配对目录 CSV</a><a href="图表索引.csv">图件索引 CSV</a><a href="数据表/原表/全折明细/表_阶段1对象探针_全协议.csv">全协议探针表</a><a href="manifest.json">来源与校验</a></div><div class="scope"><div><b>01 · 探针</b><span>Linear / MLP · X / θ / R / 联合</span></div><div><b>02 · PCA 与聚类</b><span>固定点位 · Y / S / 簇 · 已有 k 敏感性</span></div><div><b>03 · 关系与 CKA</b><span>双向 F / C · 对象与分支关系</span></div><div><b>04 · 恢复</b><span>原生 / 适配 / 编码 · 因子读回</span></div></div></header><main><div class="toolbar"><select id="section" aria-label="结果类别"><option value="">全部结果类别</option>SECTION_OPTIONS</select><select id="dataset" aria-label="数据集"><option value="">全部数据集</option>DATASET_OPTIONS</select><select id="protocol" aria-label="评价口径"><option value="">全部评价口径</option>PROTOCOL_OPTIONS</select><span id="count"></span></div><div class="grid">CARDS</div><div class="note">源数据：experiments/full_sequence_har/stage1_axis_formal 与 stage2_decoupling_formal 的既有结果表。图片重绘不训练、不重聚类。灰色保留缺项，不作为零值。F/C 与 CKA 的描述范围为协议全部实例，探针与恢复按各自独立评价划分报告。每图请以图内口径和所链接原表为准。</div></main><script>const cards=[...document.querySelectorAll('.card')];function filter(){let n=0;for(const c of cards){c.hidden=['section','dataset','protocol'].some(k=>document.getElementById(k).value&&c.dataset[k]!==document.getElementById(k).value);if(!c.hidden)n++}document.getElementById('count').textContent=n+' / '+cards.length+' 张图'}for(const k of ['section','dataset','protocol'])document.getElementById(k).addEventListener('change',filter);filter();</script></html>'''
-    page=page.replace('SECTION_OPTIONS',options([(x,x.replace('_',' · ')) for x in sections])).replace('DATASET_OPTIONS',options(DS_NAMES.items())).replace('PROTOCOL_OPTIONS',options([(p,v[0]) for p,v in PROTOCOLS.items()]+[('identity_action','身份 S · 同动作'),('adapted','适配后恢复')])).replace('CARDS','\n'.join(cards))
-    page=page.replace('固定点位 · Y / S / 簇 · 已有 k 敏感性','固定点位 · Y / S / 簇 · 统一 k=5').replace('双向 F / C · 对象与分支关系','双向校正 C · 对象与分支关系').replace('原生 / 适配 / 编码 · 因子读回','适配 / 编码 · 因子读回；原生见表')
-    (OUT/'index.html').write_text(page,encoding='utf-8')
-    (ROOT/'results_display/README.md').write_text('# 阶段一与阶段二实验结果\n\n[统一整理入口：阶段一二_结果整理](./阶段一二_结果整理/README.md) · [本地浏览页](./阶段一二_结果整理/index.html)\n\n按 Linear／MLP 探针、PCA与聚类、双向关系与CKA、原生与编码恢复四类结果组织。动作与身份协议分别保留；只整理结果，不新增机制分析。\n\n原整理目录：[stage1_stage2_analysis](./stage1_stage2_analysis/README.md)。\n',encoding='utf-8')
+        stage=figure_stage(c);c['stage']=stage
+        supplement=c['section'] in ['02_PCA辅助','04_恢复','补充_双向恢复试算']
+        c['evidence_role']='补充' if supplement else '主要展示'
+        c['research_relation']='派生量与动作／身份' if c['section'] in ['01_探针','02_PCA辅助'] else '派生量之间'
+        old=OUT/c['png'];target=OUT/STAGE_FOLDERS[stage]/('补充' if supplement else '主图')/old.name
+        target.parent.mkdir(parents=True,exist_ok=True)
+        if old.exists() and old!=target:shutil.move(str(old),str(target))
+        c['png']=str(target.relative_to(OUT))
+        if not c['section'].startswith('补充_'):c['tables']=figure_sources(c)
+    # Separate the shared row-level results without refitting or recomputing scores.
+    for stage,folder in STAGE_FOLDERS.items():
+        base=OUT/folder;tables=base/'数据表';tables.mkdir(parents=True,exist_ok=True)
+        splits=[(relation/'表_四类关系与证据对照.csv','表_对象关系与证据.csv','stage',stage),
+                (relation/'表_对象对逐折.csv.gz','表_对象关系逐折.csv.gz','stage',stage)]
+        trial=relation/'双向恢复试算'
+        for src,dst in [('bidirectional_recovery_summary.csv','表_双向恢复试算_汇总.csv'),('bidirectional_recovery_per_fold.csv','表_双向恢复试算_逐折.csv')]:
+            if (trial/src).exists():splits.append((trial/src,dst,'stage',stage))
+        if stage=='stage1':
+            splits.append((OUT/'数据表/展示表/阶段1_任务与身份探针.csv','表_对象信息读出.csv',None,None))
+        else:
+            splits += [(OUT/'数据表/展示表/阶段2_四输入与子因子探针.csv','表_四输入与因子读出.csv',None,None),
+                       (OUT/'数据表/展示表/阶段2_配对效应.csv','表_配对效应.csv',None,None),
+                       (relation/'表_原生恢复.csv','表_原生恢复.csv',None,None),
+                       (relation/'表_适配后恢复.csv','表_适配后恢复.csv',None,None),
+                       (OUT/'数据表/展示表/编码恢复_全部分支.csv','表_编码恢复.csv',None,None)]
+        for src,dst,key,value in splits:
+            if src.exists():split_existing_csv(src,tables/dst,key,value)
+        entries=[c for c in CATALOG if c['stage']==stage]
+        pd.DataFrame([{**{k:v for k,v in c.items() if k not in ['png','tables']},'png':str(Path(c['png']).relative_to(folder)),'source_tables':'; '.join(c['tables'])} for c in entries]).to_csv(base/'图表索引.csv',index=False,encoding='utf-8-sig')
+        plot_links=['- ['+c['title']+' · '+PROTOCOLS.get(c['protocol'],(c['protocol'],))[0]+'](./'+str(Path(c['png']).relative_to(folder))+')' for c in entries if c['evidence_role']=='主要展示']
+        supp_links=['- ['+c['title']+'](./'+str(Path(c['png']).relative_to(folder))+')' for c in entries if c['evidence_role']=='补充']
+        if stage=='stage1':
+            lines=['# 阶段一｜沿轴提取与对象关系','','**过程：完整触觉场 → 沿轴统计对象。**','','研究侧重：各对象承载什么动作／身份信息，沿压缩路径保留什么，以及对象之间怎样等价、派生或联合恢复。','','比较对象是完整场与第一阶段派生量；不把第二阶段的剩余表示和四输入结果混进来。','','## 阅读顺序','','1. 看对象的 Linear／MLP 动作、身份读出。','2. 看双向 F 关系空间与对象 CKA。','3. 需要时查看真实标签着色 PCA，以及已知派生边的恢复试算。','','## 主图','']+plot_links+['','## 补充','']+supp_links+['','## 数据表','','- [对象信息读出](./数据表/表_对象信息读出.csv) · [对象关系与证据](./数据表/表_对象关系与证据.csv) · [逐折关系](./数据表/表_对象关系逐折.csv.gz)。','- [阶段一双向恢复试算](./数据表/表_双向恢复试算_汇总.csv) · [图表索引](./图表索引.csv)。','- [对象定义](../../数据表/对象目录.csv)。','','PCA仅按真实动作／身份着色，不聚类；C与恢复为补充。恢复试算尚未充分读出已知派生关系，不能据此否定原生公式。']
+        else:
+            lines=['# 阶段二｜统计因子与剩余表示的显式拆分','','**过程：母量 X → 因子 θ、剩余表示 R → 联合输入 (θ,R)。**','','研究侧重：拆出的因子带走什么信息，剩余结构保留什么；因子能否从剩余结构读回，以及联合后能否恢复母量。','','固定同一配对的 X／θ／R／联合输入，比较共同支持下的动作／身份读出与关系；不把第一阶段不同派生量的排序当作拆分效果。','','## 阅读顺序','','1. 看每组四输入及均值／标准差子因子的 Linear／MLP。','2. 看配对内部双向 F 与分支 CKA。','3. 核对原生、适配、编码恢复与 R→θ 因子读回；恢复试算单列。','','## 主图','']+plot_links+['','## 补充','']+supp_links+['','## 数据表','','- [四输入与因子读出](./数据表/表_四输入与因子读出.csv) · [配对效应](./数据表/表_配对效应.csv)。','- [分支关系与证据](./数据表/表_对象关系与证据.csv) · [逐折关系](./数据表/表_对象关系逐折.csv.gz)。','- [原生恢复](./数据表/表_原生恢复.csv) · [适配后恢复](./数据表/表_适配后恢复.csv) · [编码恢复／因子读回](./数据表/表_编码恢复.csv)。','- [阶段二双向恢复试算](./数据表/表_双向恢复试算_汇总.csv) · [图表索引](./图表索引.csv)。','- [配对定义](../../数据表/配对目录.csv)。','','已有原生联合恢复与编码读出分层解释；joint的8维编码不等于未压缩的原生联合输入。C与恢复为补充。']
+        # Paths from stage README to common canonical tables require one parent.
+        lines=[x.replace('(../../数据表/','(../数据表/') for x in lines]
+        (base/'README.md').write_text('\n'.join(lines)+'\n',encoding='utf-8')
+    # Combined index is provenance only, not a mixed result reading entry.
+    pd.DataFrame([{**{k:v for k,v in c.items() if k!='tables'},'source_tables':'; '.join(c['tables'])} for c in CATALOG]).to_csv(OUT/'数据表/全图索引.csv',index=False,encoding='utf-8-sig')
+    old=OUT/'图表索引.csv'
+    if old.exists():old.unlink()
+    root=['# 阶段一、阶段二｜结果导航','','两个阶段分别阅读，各自收纳主图、补充和数据表。','','| 阶段 | 研究过程与侧重 | 入口 |','|---|---|---|','| 阶段一 | 完整场沿轴提取：对象承载什么信息，彼此怎样派生与压缩 | [阶段一结果](./01_阶段一/README.md) |','| 阶段二 | 从母量显式拆分：因子、剩余与联合输入分别保留什么 | [阶段二结果](./02_阶段二/README.md) |','','## 共同展示口径','','| 研究关系 | 主要展示 | 补充证据 |','|---|---|---|','| 派生量之间 | 双向 F 关系空间；CKA 几何相似度 | C 机会校正、已知算子与恢复结果 |','| 派生量与动作／身份 | Linear／MLP 读出 | PCA按真实动作、身份着色，辅助展示分离情况 |','','PCA不主动聚类、不展示簇。F所用离散化单独作为计算口径；C保留在补充数据中。动作和身份协议各自解释，不跨协议混算。','','本轮只移动图件、分阶段筛选已有数据行，不重训、不新增实验。`数据表/`为共享原表和计算追溯，PDF／SVG为旧版收纳，不作为阶段主结果。','','脚本在 `results_display/scripts/`；仅重新收纳可运行 `python results_display/scripts/present_stage12_results.py --organize-only`。']
+    (OUT/'README.md').write_text('\n'.join(root)+'\n',encoding='utf-8')
+    for name in ['01_探针','02_PCA辅助','03_关系与CKA','04_恢复']:
+        p=OUT/name
+        if p.exists() and not any(p.iterdir()):p.rmdir()
 
 
 def verify_and_manifest():
@@ -651,16 +649,15 @@ def verify_and_manifest():
     for c in CATALOG:
         for ext in ['png']:
             if not (OUT/c[ext]).exists(): errors.append('missing: '+c[ext])
-    # Link check local HTML, excluding external references and fragment identifiers.
+    # Existing Markdown and direct PNG/CSV paths are the only navigation.
     import re
-    for link in re.findall(r'(?:src|href)="([^"]+)"',(OUT/'index.html').read_text()):
-        if link == 'manifest.json': continue  # This function writes it below.
-        if '://' not in link and not link.startswith('#') and not (OUT/link).exists():errors.append('broken link: '+link)
+    for link in re.findall(r'\]\(([^)]+)\)',(OUT/'README.md').read_text()):
+        if '://' not in link and not (OUT/link).exists(): errors.append('broken link: '+link)
     result={'schema':'stage12_presentation/v1','generated_at':datetime.now(timezone.utc).isoformat(),
             'script':str(Path(__file__).relative_to(ROOT)), 'script_sha256':digest(Path(__file__)), 'source_directory':str(SOURCE.relative_to(ROOT)),
             'scope':'presentation_only_existing_results', 'new_training':False,'new_fitting':False,'new_mechanism_analysis':False,
             'n_source_csv':len(INPUTS),'n_figures':len(CATALOG),'formats':['png'],
-            'display_cluster_k':CLUSTER_K,'archived_formats_preserved':['pdf','svg'],
+            'F_discretization_k':CLUSTER_K,'PCA_display_clustering':False,'primary_measures':['F','CKA','Linear/MLP'],'supplementary_measures':['C','PCA label overlays','recovery'],'archived_formats_preserved':['pdf','svg'],
             'tables_used_for_figures':sorted(READS),'source_snapshot':INPUTS,'figure_index':CATALOG,
             'checks':{'source_tables_unchanged':not any('source changed' in e for e in errors),
                       'snapshot_byte_identical':not any('snapshot mismatch' in e for e in errors),
@@ -671,13 +668,19 @@ def verify_and_manifest():
     if errors: raise RuntimeError(errors)
 
 
+
+
 def main():
+    ap=argparse.ArgumentParser();ap.add_argument('--organize-only',action='store_true');args=ap.parse_args()
     OUT.mkdir(parents=True,exist_ok=True)
+    if args.organize_only:
+        d=json.loads((OUT/'manifest.json').read_text());CATALOG[:]=d['figure_index'];INPUTS[:]=d['source_snapshot'];READS.update(d['tables_used_for_figures'])
+        write_navigation();verify_and_manifest();return
     snapshot();setup_style()
     specs=object_and_pair_tables();display_tables()
     print('snapshot ready',flush=True)
     stage1_probes();stage2_probes(specs);print('probes ready',flush=True)
-    pca_and_clusters();print('PCA/cluster ready',flush=True)
+    pca_attribute_overlays();print('PCA real-label overlays ready',flush=True)
     relation_figures();print('relations ready',flush=True)
     recovery_figures();print('recovery ready',flush=True)
     compact_existing_figures();write_navigation();verify_and_manifest()

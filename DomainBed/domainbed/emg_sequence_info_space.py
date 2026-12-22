@@ -188,6 +188,56 @@ def fit_pca_full_svd(X: np.ndarray) -> dict:
         return {"status": "constant", "reason": "zero_variance_embedding",
                 "d95": None, "mean": mean, "components": None,
                 "explained_variance": []}
+    # High-dimensional ordered_flatten features: use the sample-Gram
+    # eigendecomposition, mathematically equivalent to full SVD for the
+    # nonzero spectrum, avoiding caching a huge [p,p] covariance / [n,p]
+    # temporary beyond the stored top components.
+    pca_mode = "full_svd"
+    if p > max(4096, 2 * n):
+        pca_mode = "sample_gram"
+        Xc32 = Xc.astype(np.float32)
+        G = (Xc32 @ Xc32.T).astype(np.float64)
+        G = 0.5 * (G + G.T)
+        evals, U = np.linalg.eigh(G)
+        order = np.argsort(evals)[::-1]
+        evals = np.maximum(evals[order], 0.0)
+        U = U[:, order]
+        S = np.sqrt(evals)
+        ev = (S ** 2) / max(1, n - 1)
+        total = float(np.sum(ev))
+        ratio = ev / total if total > 0 else np.zeros_like(ev)
+        cum = np.cumsum(ratio)
+        d95 = None
+        for i, c in enumerate(cum):
+            if c >= 0.95 - 1e-12:
+                d95 = int(i + 1)
+                break
+        if d95 is None:
+            d95 = int(len(ratio))
+        k_store = int(min(n, max(int(d95), 2)))
+        Sk = S[:k_store]
+        Uk = U[:, :k_store]
+        Vt = np.zeros((k_store, p), dtype=np.float32)
+        nz = Sk > 1e-12
+        if bool(nz.any()):
+            Vt[nz] = ((Uk[:, nz].T @ Xc32) /
+                      Sk[nz].astype(np.float32)[:, None]).astype(np.float32)
+        return {
+            "status": "ok",
+            "mean": mean,
+            "components": Vt,  # top-d rows of principal axes [k, p]
+            "singular_values": S,
+            "explained_variance": ev,
+            "explained_variance_ratio": ratio,
+            "cumulative_explained_variance_ratio": cum,
+            "d95": int(d95),
+            "n_samples_fit": int(n),
+            "n_components_stored": int(k_store),
+            "pca_mode": pca_mode,
+            "method": "centered sample-Gram eigendecomposition equivalent to "
+                      "full SVD (source-train fit only); no scaling, "
+                      "whitening or L2 normalisation",
+        }
     U, S, Vt = np.linalg.svd(Xc, full_matrices=False)
     ev = (S ** 2) / max(1, n - 1)
     total = float(np.sum(ev))
@@ -211,6 +261,8 @@ def fit_pca_full_svd(X: np.ndarray) -> dict:
         "cumulative_explained_variance_ratio": cum,
         "d95": int(d95),
         "n_samples_fit": int(n),
+        "n_components_stored": int(Vt.shape[0]),
+        "pca_mode": pca_mode,
         "method": "numpy.linalg.svd on centered source-train embedding; "
                   "full SVD; no scaling, whitening or L2 normalisation",
     }

@@ -249,6 +249,81 @@ def relative_l2(Ytrue, Ypred):
 
 
 # ---------------------------------------------------------------------------
+# Version isolation for analysis artifacts (features / PCA / quantizers)
+# ---------------------------------------------------------------------------
+def versioned_analysis_meta(feature_meta, artifact_type, *, extra=None):
+    """Stamp a PCA/quantizer artifact with the feature version record."""
+    meta = dict(feature_meta or {})
+    out = {
+        "artifact_type": artifact_type,
+        "representation_version": meta.get("representation_version"),
+        "encoder_template": meta.get("encoder_template"),
+        "latent_shape": meta.get("latent_shape"),
+        "feature_width": meta.get("feature_width"),
+        "time_axis": meta.get("time_axis"),
+        "analysis_view": meta.get("analysis_view"),
+        "input_shape": meta.get("input_shape"),
+        "target_shape": meta.get("target_shape"),
+        "config_hash": meta.get("config_hash"),
+        "split_hash": meta.get("split_hash"),
+        "train_indices_hash": meta.get("train_indices_hash"),
+        "val_indices_hash": meta.get("val_indices_hash"),
+        "test_indices_hash": meta.get("test_indices_hash"),
+    }
+    if extra:
+        out.update(extra)
+    return out
+
+
+def validate_analysis_bundle(feature_meta, *, pca_meta=None,
+                             quantizer_meta=None, expected_version=None,
+                             expected_latent_shape=None,
+                             expected_analysis_view=None,
+                             expected_instance_ids_hash=None) -> dict:
+    """Verify feature/PCA/quantizer artifacts belong to one version.
+
+    Rejects mixing legacy global 8-dim artifacts with per_timestep_128_v1
+    features; checks representation_version, latent_shape, analysis_view and
+    the common train-instance index hash.
+    """
+    from domainbed import tactile_sequence_component_encoders as ENC
+    if expected_analysis_view is None and expected_version == \
+            ENC.REPRESENTATION_VERSION_PER_TIMESTEP_128_V1:
+        expected_analysis_view = "ordered_flatten"
+    errors = []
+    recs = [("feature", dict(feature_meta or {}))]
+    if pca_meta is not None:
+        recs.append(("pca", dict(pca_meta)))
+    if quantizer_meta is not None:
+        recs.append(("quantizer", dict(quantizer_meta)))
+    versions = set()
+    for name, rec in recs:
+        ver = str(rec.get("representation_version") or
+                  ENC.REPRESENTATION_VERSION_LEGACY)
+        versions.add(ver)
+        if expected_version is not None and ver != str(expected_version):
+            errors.append(f"{name}: representation_version {ver!r} != "
+                          f"{expected_version!r}")
+        chk = ENC.validate_representation_record(
+            rec, expected_version=expected_version,
+            expected_latent_shape=(
+                expected_latent_shape if name != "quantizer" else None),
+            expected_analysis_view=expected_analysis_view)
+        errors.extend(f"{name}: {e}" for e in chk["errors"])
+        if expected_instance_ids_hash is not None:
+            h = rec.get("train_indices_hash")
+            if h is None:
+                errors.append(f"{name}: missing train_indices_hash")
+            elif str(h) != str(expected_instance_ids_hash):
+                errors.append(
+                    f"{name}: train_indices_hash mismatch vs common ids")
+    if len(versions) > 1:
+        errors.append(f"mixed representation versions: {sorted(versions)}")
+    return {"valid": len(errors) == 0, "errors": errors,
+            "versions": sorted(versions)}
+
+
+# ---------------------------------------------------------------------------
 # Relation scores (wraps the fixed information-space implementation)
 # ---------------------------------------------------------------------------
 def relation_score_row(q_src, q_tgt):

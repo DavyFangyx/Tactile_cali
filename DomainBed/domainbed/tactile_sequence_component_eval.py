@@ -470,6 +470,7 @@ def fit_readout(Z_train, y_train, Z_val, y_val, Z_test, y_test,
         "arch": arch,
         "config": dict(cfg),
         "embedding_dim": dim,
+        "n_parameters": int(sum(p.numel() for p in model.parameters())),
         "embedding_standardization": {
             "fitted_on": "common_source_train_only",
             "mean": [float(x) for x in mu],
