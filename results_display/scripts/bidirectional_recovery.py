@@ -823,6 +823,9 @@ def main():
     ap.add_argument("--k-target", type=int, default=4096)
     ap.add_argument("--lambdas", type=str, default="0.01,0.1,1,10,100,1000")
     args = ap.parse_args()
+    current = ROOT / "results_display/阶段一二_结果整理/manifest.json"
+    if current.exists() and json.loads(current.read_text()).get("representation_version") == "per_timestep_128_v1":
+        raise RuntimeError("旧8维恢复试算入口已停用；当前结果请使用 full_bidirectional_recovery.py。")
 
     t_start = time.time()
     lambdas = [float(x) for x in args.lambdas.split(",")]

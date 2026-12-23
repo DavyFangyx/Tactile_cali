@@ -29,6 +29,24 @@ import sys
 import time
 from collections import Counter
 
+def _disable_thp_for_process():
+    """Disable transparent huge pages (THP) for this process.
+
+    Large CPU allocations with THP enabled stall in kernel memory management
+    (measured 28 s vs 0.05 s for a 216x131072 float32 fill).  prctl
+    PR_SET_THP_DISABLE only changes the process memory-allocation behaviour;
+    it does not change any research setting.
+    """
+    try:
+        import ctypes
+        libc = ctypes.CDLL("libc.so.6", use_errno=True)
+        libc.prctl(41, 1, 0, 0, 0)  # PR_SET_THP_DISABLE
+    except Exception:
+        pass
+
+
+_disable_thp_for_process()
+
 import torch
 _DOMAINBED_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))

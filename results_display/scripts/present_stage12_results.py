@@ -671,19 +671,13 @@ def verify_and_manifest():
 
 
 def main():
-    ap=argparse.ArgumentParser();ap.add_argument('--organize-only',action='store_true');args=ap.parse_args()
-    OUT.mkdir(parents=True,exist_ok=True)
-    if args.organize_only:
-        d=json.loads((OUT/'manifest.json').read_text());CATALOG[:]=d['figure_index'];INPUTS[:]=d['source_snapshot'];READS.update(d['tables_used_for_figures'])
-        write_navigation();verify_and_manifest();return
-    snapshot();setup_style()
-    specs=object_and_pair_tables();display_tables()
-    print('snapshot ready',flush=True)
-    stage1_probes();stage2_probes(specs);print('probes ready',flush=True)
-    pca_attribute_overlays();print('PCA real-label overlays ready',flush=True)
-    relation_figures();print('relations ready',flush=True)
-    recovery_figures();print('recovery ready',flush=True)
-    compact_existing_figures();write_navigation();verify_and_manifest()
+    ap=argparse.ArgumentParser();ap.add_argument('--organize-only',action='store_true')
+    ap.add_argument('--legacy',action='store_true',help='explicit historical global-8d presentation')
+    args=ap.parse_args()
+    if args.legacy:
+        raise RuntimeError('旧版结果已归档；请在历史_全局8维目录查看，禁止覆盖当前主目录。')
+    from publish_per_timestep128_results import main as publish_current
+    publish_current()
 
 
 if __name__=='__main__':

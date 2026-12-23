@@ -341,6 +341,9 @@ def plot_relation_spaces():
 
 def main():
     ap=argparse.ArgumentParser();ap.add_argument('--workers',type=int,default=3);ap.add_argument('--aggregate-only',action='store_true');ap.add_argument('--plot-only',action='store_true');args=ap.parse_args()
+    manifest=BASE/'manifest.json'
+    if manifest.exists() and json.loads(manifest.read_text()).get('representation_version')=='per_timestep_128_v1':
+        raise RuntimeError('此脚本读取旧8维结果；当前图请用 publish_per_timestep128_results.py 重绘，禁止旧数据覆盖新版。')
     OUT.mkdir(parents=True,exist_ok=True)
     if args.plot_only:
         plot_relation_spaces();print('PNG: 阶段一／阶段二双向F关系空间');return

@@ -36,24 +36,20 @@ python results_display/scripts/d_test3_contact.py --dataset moveport --gif \
 `experiments/relative_quasi_static_reference_analysis/scripts/make_sheets_9per_page.py`，输出目录已指向本目录的 `outputs/session_sheets_9/`。
 
 
-## 阶段一／二结果整理
+## 阶段一／二结果整理（当前128通道版本）
 
-- `present_stage12_results.py`：只重绘既有结果；PNG输出。F／CKA为对象关系主展示，探针为标签关系主展示；PCA只按真实标签着色，不聚类。
-- `complete_stage12_relations.py`：读取冻结编码，补齐逐折PCA／k=5和阶段二F，再整理四类关系，不重训编码器或探针。
+当前主入口为 `publish_per_timestep128_results.py`：读取 `per_timestep_128_v1/` 已算数据，重绘 `01_阶段一/`、`02_阶段二/` 并写入索引。文件名省略目录已有的阶段，使用用途在前的短名，如`母子恢复_动作_Linear.png`、`自采_动作读出.png`。UP=UnderPressure、MP=MovePort。主图保留标签读出、全部对象恢复及登记母子边恢复；F／CKA与PCA放补充。旧8维展示、两点示例、重复PNG已清理，不再次归档。
 
-在项目根运行：
-
-```bash
-python results_display/scripts/present_stage12_results.py
-experiments/posture_benchmark/.venv/bin/python results_display/scripts/complete_stage12_relations.py
-```
-
-仅刷新关系计算原表可加 `--aggregate-only`，复用已有PCA补算结果。计算更新后，用下面命令分别收纳两阶段结果：
+标签／身份图使用逐折 `Ũ=1−CE读出/CE先验`，下排为同折同支撑的母量差分；两个探针同排共用色标。发布时从正式逐折CE生成归一化明细和汇总，不用折均CE之比，也不改原始CE／nats表、恢复S或F。定义与零基线／缺项状态登记在图注和结果说明中。
 
 ```bash
-python results_display/scripts/present_stage12_results.py --organize-only
+python results_display/scripts/publish_per_timestep128_results.py
 ```
 
-已有关系结果直接绘为PNG：`python results_display/scripts/complete_stage12_relations.py --plot-only`。不需要浏览器；不重算PCA、不训练。
+`present_stage12_results.py` 默认也转到上述新入口。`review_per_timestep128_results.py` 用于新版本冻结表示的分析复算，调用与覆盖范围见新版结果说明。
 
-`bidirectional_recovery.py` 为已有双向恢复试算脚本；结果图分别写入阶段一／阶段二的补充目录，原始数据保留在共享计算来源中。
+`full_bidirectional_recovery.py` 补齐全部对象两两方向、全部12组配对及子项、全部43折与已保存协议。主头为现有时间对齐Linear ridge；只读正式编码器和缓存，不重训编码器／标签探针、不另存高维特征或恢复头。运行`--sweep`后，依次`--summarize`、`--plot`，再运行上述发布脚本。`--self-test`核对时间／静态构型及掩码下与原校准头的数值等价性。
+
+MLP补算使用`full_bidirectional_recovery.py --head mlp --sweep`，输出到独立方法目录，避免覆盖已完成Linear数值。`finish_mlp_recovery.py`等待43折结束，核对全部支持／基线后调用`plot_recovery_matrices.py`发布同一张图的Linear／MLP矩阵面板；不生成局部冒充全量的图，不重训编码器。矩阵行是来源A、列是目标B，S(A→B)的反向在转置位置；动作／身份协议保持分开。
+
+`summarize_recovery_patterns.py` 保留用户新增的登记母子边图及总体分析，恢复图文件名明确含Linear；MLP母子量恢复图等待用户生成后纳入。PNG仅保存在两阶段的主图／补充目录，分析子目录保留数据表与说明。历史脚本 `complete_stage12_relations.py`、`bidirectional_recovery.py` 为旧整段8维代码，不写入当前结果目录。
