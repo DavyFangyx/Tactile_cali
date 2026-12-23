@@ -709,7 +709,7 @@ def plots(args):
     import matplotlib.pyplot as plt
     from matplotlib.patches import Rectangle
     from present_stage12_results import setup_style,ORDER,NAMES
-    from publish_per_timestep128_results import publication_name
+    from publish_per_timestep128_results import publication_name, publication_section
     setup_style()
     base=analysis_dir(args.head)
     table=pd.read_csv(base/"双向恢复_全对象汇总.csv").fillna({"pairing":""})
@@ -748,7 +748,7 @@ def plots(args):
         if canonical is None:
             plt.close(fig)
             return
-        path=public_root/('01_阶段一' if stage==1 else '02_阶段二')/('补充' if scope=='identity_action' else '主图')/canonical
+        path=public_root/('01_阶段一' if stage==1 else '02_阶段二')/publication_section(canonical,scope)/canonical
         path.parent.mkdir(parents=True,exist_ok=True)
         fig.savefig(path,dpi=170,bbox_inches="tight",pad_inches=.15);plt.close(fig)
         figure_index.append({"file":path.name,"stage":stage,"scope":scope,

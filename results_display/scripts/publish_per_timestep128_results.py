@@ -59,6 +59,14 @@ def publication_name(stage, filename, scope="", head="linear"):
         return f"{dataset}_{protocol}读出.png"
 
 
+def publication_section(filename, scope=""):
+    """Use LOSO recovery as the main reference; identity recovery is appendix."""
+    stem=Path(filename).stem
+    identity_recovery=("恢复" in stem and
+                       ("身份" in stem or "同动作" in stem or scope.startswith("identity_")))
+    return "补充" if identity_recovery else "主图"
+
+
 def main():
     setup_style()
     stage1 = pd.read_csv(SOURCE / "标签信息_阶段一.csv")
@@ -142,7 +150,7 @@ def main():
                                     (normalized.protocol_type == protocol)]
                 values = subset.pivot(index="node",columns="head",values="score_mean").reindex(ORDER)
                 relative = subset.pivot(index="node",columns="head",values="delta_mean").reindex(ORDER)
-                labels = [NAMES[o] for o in ORDER]
+                labels = [NAMES[o] + ("（原点）" if o == "field.load" else "") for o in ORDER]
                 fig, axes = plt.subplots(2,2,figsize=(10,24))
                 fig.subplots_adjust(left=.30,right=.94,top=.90,bottom=.06,hspace=.18,wspace=.30)
                 header(fig,f"{short} · 阶段一对象的信息读出（绝对量与相对完整载荷场）",
@@ -155,6 +163,9 @@ def main():
                         data.columns = [HEAD_LABEL[arch]]
                         data.index = labels
                         image = heatmap(ax, data, limits=limits, annotate=True)
+                        origin_row = data.index.get_loc("完整载荷场（原点）")
+                        ax.add_patch(Rectangle((-0.5, origin_row-0.5), 1, 1, fill=False,
+                                               edgecolor="#b45309", lw=1.8, zorder=6))
                         kind = r"绝对 $\widetilde{U}$" if row == 0 else r"相对完整场 $\Delta\widetilde{U}$"
                         ax.set_title(f"{HEAD_LABEL[arch]} · {kind}", pad=10, fontsize=11)
                         if col_idx == 1:
@@ -162,7 +173,7 @@ def main():
                         plt.colorbar(image, ax=ax, fraction=.07, pad=.04,
                                      label=r"$\widetilde{U}$（无量纲）" if row == 0 else r"$\Delta\widetilde{U}$（无量纲）")
                 fig.text(.04,.02,"归一化可读性 = 1 − CE读出 / CE先验：1=零预测损失，0=先验，负值=差于先验。\n"
-                         "下排按同折、相同实例减去完整场；两列同排共享色标。负值保留，缺测／不可比为灰格，不同协议分别解释。",fontsize=9,color="#64748b")
+                         "橙框 = 差分原点：完整载荷场（field.load）。下排按同折、相同实例减去完整场；两列同排共享色标。负值保留，缺测／不可比为灰格，不同协议分别解释。",fontsize=9,color="#64748b")
                 finish(fig,1,f"{short}_{protocol}_阶段一",f"{short} · {target}归一化读出（绝对／相对完整载荷场）",f"{folds} folds; metric=1-ce/prior_ce; paired per fold", "标签读出_归一化汇总.csv")
 
                 roles = ["X","theta","R","joint","theta_mean","theta_std"]
@@ -175,7 +186,7 @@ def main():
                 for head in ("linear","mlp"):
                     absolute = sub[sub['head']==head].pivot(index="pairing",columns="node",values="score_mean").reindex(index=PAIR_IDS,columns=roles)
                     relative = sub[sub['head']==head].pivot(index="pairing",columns="node",values="delta_mean").reindex(index=PAIR_IDS,columns=roles)
-                    absolute.columns=["X","θ","R","联合","均值子项","标准差子项"]
+                    absolute.columns=["X（原点）","θ","R","联合","均值子项","标准差子项"]
                     relative.columns=absolute.columns
                     matrices[head] = (absolute, relative)
                 for row, kind in enumerate((r"绝对 $\widetilde{U}$", r"相对母量 X：$\Delta\widetilde{U}$")):
@@ -183,12 +194,14 @@ def main():
                     for col_idx, (head_key, head) in enumerate((("linear","Linear"),("mlp","MLP"))):
                         ax = axes[row][col_idx]
                         image = heatmap(ax, matrices[head_key][row], limits=limits, annotate=True)
+                        ax.add_patch(Rectangle((-0.5, -0.5), 1, len(PAIR_IDS), fill=False,
+                                               edgecolor="#b45309", lw=1.8, zorder=6))
                         ax.set_title(f"{head} · {kind}", pad=12)
                         plt.colorbar(image,ax=ax,fraction=.025,pad=.025,
                                      label=r"$\widetilde{U}$（无量纲）" if row==0 else r"$\Delta\widetilde{U}$（无量纲）")
                         plt.setp(ax.get_xticklabels(),rotation=30,ha="right")
                 fig.text(.04,.03,"归一化可读性 = 1 − CE读出 / CE先验；1=零预测损失，0=先验，负值=差于先验。\n"
-                         "下排按同配对、同折、相同实例减去母量 X；X 差分为0。联合为 concat(Zθ,ZR)，灰格为不适用／不可比；同排共享色标。",fontsize=9,color="#64748b")
+                         "橙框 = 差分原点：母量 X。下排按同配对、同折、相同实例减去母量 X；X 差分为0。联合为 concat(Zθ,ZR)，灰格为不适用／不可比；同排共享色标。",fontsize=9,color="#64748b")
                 finish(fig,2,f"{short}_{protocol}_阶段二",f"{short} · {target}归一化四输入读出（绝对／相对母量 X）",f"{folds} folds; metric=1-ce/prior_ce; paired per fold", "标签读出_归一化汇总.csv")
 
             same = normalized[(normalized.stage==1)&(normalized.dataset==ds)&(normalized.protocol_type=="identity_action")]
@@ -206,15 +219,18 @@ def main():
                     limits=readability_limits([matrices[h][row].values for h in ("linear","mlp")],absolute=row==0)
                     for col_idx,arch in enumerate(("linear","mlp")):
                         frame=matrices[arch][row].copy()
-                        frame.index=[NAMES[o] for o in ORDER]
+                        frame.index=[NAMES[o] + ("（原点）" if o=="field.load" else "") for o in ORDER]
                         ax=axes[row][col_idx]
                         image=heatmap(ax,frame,limits=limits,annotate=True)
+                        origin_row=frame.index.get_loc("完整载荷场（原点）")
+                        ax.add_patch(Rectangle((-0.5, origin_row-0.5), frame.shape[1], 1, fill=False,
+                                               edgecolor="#b45309", lw=1.8, zorder=6))
                         ax.set_title(f"{HEAD_LABEL[arch]} · {kind}", pad=10)
                         if col_idx==1: ax.set_yticklabels([])
                         plt.setp(ax.get_xticklabels(),rotation=50,ha="right",fontsize=8)
                         plt.colorbar(image,ax=ax,fraction=.025,pad=.025,label=cbl)
                 fig.text(.04,.035,"每格为同动作身份协议的逐折归一化读出均值：1=零预测损失，0=先验，负值=差于先验。\n"
-                         "下排逐折减去同动作、相同实例的完整场得分；正值表示当前探针读出更好；同排共享色标，缺项灰显。",fontsize=9,color="#64748b")
+                         "橙框 = 差分原点：完整载荷场（field.load）。下排逐折减去同动作、相同实例的完整场得分；正值表示当前探针读出更好；同排共享色标，缺项灰显。",fontsize=9,color="#64748b")
                 finish(fig,1,f"{short}_身份分动作",f"{short} · 同动作身份归一化读出（绝对／相对完整载荷场）",f"{folds} folds; metric=1-ce/prior_ce; paired per fold", "标签读出_归一化汇总.csv")
 
         # Pair relations use only the newly computed representative folds.
@@ -370,7 +386,7 @@ def main():
                 stage=int(entry['stage'])
                 if publication_name(stage,entry['file'],entry['scope'],entry.get('head','linear')) is None:
                     continue
-                target=folder(stage)/("补充" if entry['scope']=='identity_action' else "主图")/entry['file']
+                target=folder(stage)/publication_section(entry['file'],entry['scope'])/entry['file']
                 source=(OUT/entry['png'] if entry.get('png') else full_recovery/"图"/entry['file'])
                 shutil.copyfile(source,target)
                 catalog.append({"stage":stage,"title":target.stem.replace('图_',''),
@@ -390,7 +406,8 @@ def main():
             stage=entry['stage'];old=folder(stage)/entry['png']
             canonical=publication_name(stage,old.name,entry['scope'],entry.get('head','linear'))
             assert canonical is not None,old
-            supplement=(old.parent.name=='补充' or "CKA" in canonical or canonical.startswith('分区F_'))
+            supplement=(old.parent.name=='补充' or "CKA" in canonical or canonical.startswith('分区F_') or
+                        publication_section(canonical,entry['scope'])=='补充')
             target=folder(stage)/('补充' if supplement else '主图')/canonical
             target.parent.mkdir(exist_ok=True)
             assert target==old or not target.exists(),target
@@ -408,8 +425,12 @@ def main():
                    "", "标签／拆分读出使用全部43折。F／CKA只覆盖每个数据集3个代表折，图上写明对象／配对范围；不混用覆盖。",
                    "", "标签／身份热力图使用归一化可读性 `Ũ = 1 − CE读出 / CE先验`（无量纲）。1=零预测损失，0=先验，负值保留；下排是同折同支撑下相对母量的差分。先逐折计算再平均，Linear／MLP同排共享色标。",
                    "", "短文件名省略目录已有的阶段。UP=UnderPressure，MP=MovePort；动作=task_loso，身份=多动作跨录制身份，同动作=按动作分层的身份协议。恢复图中的Linear／MLP是恢复头；标签读出图每张同时展示两种探针。",
-                   "", "[研究结论与恢复解释](../per_timestep_128_v1/README.md)","", "## 图件",""]
-            lines += [f"- [{r['title']}]({r['png']}) · {r['scope']}" for r in current]
+                   "", "恢复关系以动作LOSO为主图参照，多动作／同动作身份恢复放补充，核对协议变化下的一致性。动作／身份标签读出仍分别保留在主图。",
+                   "", "[研究结论与恢复解释](../per_timestep_128_v1/README.md)"]
+            for section in ('主图','补充'):
+                lines += ["", "## "+section, ""]
+                lines += [f"- [{r['title']}]({r['png']}) · {r['scope']}" for r in current
+                          if r['png'].split('/')[0]==section]
             lines += ["", "## 数据表", ""]+[f"- [{p.name}](数据表/{p.name})" for p in sorted((folder(stage)/"数据表").iterdir())]
             if full_index.exists():
                 lines += ["", "全量恢复覆盖全部登记对象、12组配对、全部外层折及所有已保存协议；头为Linear。"

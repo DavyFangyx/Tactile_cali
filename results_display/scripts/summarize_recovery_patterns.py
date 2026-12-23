@@ -17,7 +17,7 @@ sys.path.insert(0,str(ROOT/'DomainBed'))
 from domainbed.tactile_stage1_axis_objects import STAGE1_OBJECT_REGISTRY as REG
 from domainbed.tactile_stage1_axis_objects import STAGE1_COMPRESSION_RELATIONS as COMP
 from present_stage12_results import setup_style,NAMES
-from publish_per_timestep128_results import publication_name
+from publish_per_timestep128_results import publication_name, publication_section
 
 BASE=ROOT/'results_display/阶段一二_结果整理'
 OUT=BASE/'per_timestep_128_v1/全量双向恢复'
@@ -91,7 +91,7 @@ def run():
         fig.text(.04,.02,'正S线性，负S显示坐标按 S/(1−S) 压缩；原始负值不删。时间、坐标、阈值或mask等随附参考仍按原定义，恢复分数不等于数学派生证明。',fontsize=8,color='#64748b')
         suffix='' if proto=='task_loso' else '_身份多动作'
         filename=publication_name(1,'图_阶段一_母量子量_双向恢复关系空间'+suffix,proto,'linear')
-        target=BASE/'01_阶段一/主图'/filename
+        target=BASE/'01_阶段一'/publication_section(filename,proto)/filename
         target.parent.mkdir(parents=True,exist_ok=True)
         fig.savefig(target,dpi=170,bbox_inches='tight');plt.close(fig)
         index=[r for r in index if r['file']!=filename]
